@@ -1,6 +1,6 @@
 # Workflows
 
-Scenario-based guide for using AI Toolkit.
+Scenario-based guide for using emiStack.
 
 These routes are suggestions, not a required sequence. Use only the steps that help with the task. For a single reusable workflow, load its skill; for durable multi-chat context, start from a Project Instruction preset.
 
@@ -17,7 +17,7 @@ flowchart TD
   need -->|Start a defined product| product["Product defined, project not started"]
   need -->|Implement an approved issue| implement["One approved issue"]
   need -->|Debug a bug| debug["Bug"]
-  need -->|Adopt AI Toolkit| adoption["Existing project adoption"]
+  need -->|Adopt emiStack| adoption["Existing project adoption"]
   need -->|Review existing setup| maintenance["Existing project maintenance"]
 ```
 
@@ -151,9 +151,9 @@ Use when a project already has AI configuration and it may have drifted.
 - duplication;
 - conflicts;
 - missing reusable configuration;
-- reusable behavior that belongs in AI Toolkit.
+- reusable behavior that belongs in emiStack.
 
-For installed global Codex skills, inspect them with `npx skills ls -g` and update copies on demand with `npx skills update -g`. GitHub pushes do not synchronize them automatically. Update a local AI Toolkit checkout with Git separately; shared rule references and custom agent TOML files are not updated by the skills CLI. Remove local duplicates only after confirming they do not contain project-specific adaptations.
+For installed global Codex skills, inspect them with `npx skills ls -g` and update copies on demand with `npx skills update -g`. GitHub pushes do not synchronize them automatically. Update a local emiStack checkout with Git separately; shared rule references and custom agent TOML files are not updated by the skills CLI. Remove local duplicates only after confirming they do not contain project-specific adaptations.
 
 
 ## New ChatGPT or Claude Project
@@ -362,7 +362,7 @@ retro
 Use evidence from actual work to decide whether something should:
 
 - stay project-specific;
-- change in AI Toolkit;
+- change in emiStack;
 - become automated;
 - remain unchanged.
 
@@ -455,7 +455,7 @@ Agents and operators can match an incoming request to a playbook using the prima
 
 ## Core principle
 
-AI Toolkit preserves canonical rules, templates, project instructions, agents, and skills. Prefer shipping relevant operational guidance through self-contained installable skills, without copying entire artifacts or changing their boundaries. `npx skills` does not install Codex agent TOML files, general rules, or Project Instructions.
+emiStack preserves canonical rules, templates, project instructions, agents, and skills. Prefer shipping relevant operational guidance through self-contained installable skills, without copying entire artifacts or changing their boundaries. `npx skills` does not install Codex agent TOML files, general rules, or Project Instructions.
 
 WORKFLOWS chooses the right tool.
 

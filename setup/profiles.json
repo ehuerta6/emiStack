@@ -1,5 +1,5 @@
 {
-  "repository": "ehuerta6/AI-ToolKit",
+  "repository": "ehuerta6/emiStack",
   "profiles": {
     "core": {
       "description": "Essential daily engineering workflow (Git, implementation, debugging, verification, review).",

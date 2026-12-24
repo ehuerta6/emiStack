@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI Toolkit setup CLI: install skill profiles, generate Codex agent TOMLs, and bootstrap projects."""
+"""emiStack setup CLI: install skill profiles, generate Codex agent TOMLs, and bootstrap projects."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def load_profiles() -> dict:
 
 def cmd_list_profiles() -> int:
     data = load_profiles()
-    print("Available AI Toolkit profiles:\n")
+    print("Available emiStack profiles:\n")
     for name, info in data["profiles"].items():
         skills = ", ".join(info["skills"])
         print(f"  {name:<12} {info['description']}")
@@ -61,7 +61,7 @@ def cmd_generate_codex_agents(output_dir: Path, dry_run: bool) -> int:
     for agent_path in agents:
         stem = agent_path.stem
         lines = [line.strip() for line in agent_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-        description = next((line for line in lines if not line.startswith("#")), f"AI Toolkit {stem} agent")
+        description = next((line for line in lines if not line.startswith("#")), f"emiStack {stem} agent")
         description = description.replace('"', '\\"')
         toml_body = (
             f'name = "{stem}"\n'
@@ -124,7 +124,7 @@ def cmd_init_project(target_dir: Path, dry_run: bool) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="AI Toolkit installer and project bootstrapper.")
+    parser = argparse.ArgumentParser(description="emiStack installer and project bootstrapper.")
     parser.add_argument("--list-profiles", action="store_true", help="List curated skill profiles.")
     parser.add_argument("--profile", help="Install a curated skill profile via npx skills.")
     parser.add_argument("--agent", default="codex", choices=["codex", "claude-code", "cursor", "gemini"], help="Target coding agent.")

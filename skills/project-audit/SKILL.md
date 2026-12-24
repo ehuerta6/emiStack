@@ -1,6 +1,6 @@
 ---
 name: project-audit
-description: Audit a project's AI configuration against current project needs and AI Toolkit to detect duplication, drift, stale instructions, and missing reusable configuration.
+description: Audit a project's AI configuration against current project needs and emiStack to detect duplication, drift, stale instructions, and missing reusable configuration.
 ---
 
 # Project audit
@@ -15,8 +15,8 @@ Read:
 - current skills, agents, rules, and templates;
 - product and architecture sources;
 - Git workflow;
-- the canonical AI Toolkit `README.md`;
-- the canonical AI Toolkit `WORKFLOWS.md`.
+- the canonical emiStack `README.md`;
+- the canonical emiStack `WORKFLOWS.md`.
 
 Use an accessible checkout or supplied copies when available. If the toolkit
 catalog or workflow guide is unavailable, continue with the target project's
@@ -30,7 +30,7 @@ For each relevant configuration item return:
 - KEEP — correct and project-specific;
 - UPDATE — still useful but stale or weaker;
 - REMOVE — unnecessary or duplicated;
-- MOVE — reusable behavior that belongs in AI Toolkit;
+- MOVE — reusable behavior that belongs in emiStack;
 - ADD — useful configuration currently missing.
 
 ## Check for

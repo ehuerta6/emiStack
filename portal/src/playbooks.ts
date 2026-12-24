@@ -298,7 +298,7 @@ export const playbooks: Playbook[] = [
     id: "project-adoption-audit",
     category: "audit-ops",
     title: "Project Adoption & AI Config Audit",
-    signal: "Adopt AI Toolkit into a repo or audit stale/duplicated AI instructions",
+    signal: "Adopt emiStack into a repo or audit stale/duplicated AI instructions",
     summary:
       "Inspect existing repo instructions, stack, and global skills; classify every candidate as ADD / KEEP EXISTING / REPLACE / SKIP, remove drift, and keep instructions compact.",
     modelBudget: "Standard model for inventory; strong model for resolving conflicting repo rules.",

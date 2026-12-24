@@ -63,7 +63,7 @@ type View =
   | "agents-guide"
   | CategoryId;
 
-const repository = "https://github.com/ehuerta6/AI-ToolKit";
+const repository = "https://github.com/ehuerta6/emiStack";
 const ReactMarkdown = lazy(() => import("react-markdown"));
 const categoryIcons = {
   skills: Sparkles,
@@ -164,7 +164,7 @@ function Markdown({
                 /* keep the original href */
               }
               const linkedPath = destination.match(
-                /github\.com\/ehuerta6\/AI-ToolKit\/blob\/main\/(.+?)(?:#.*)?$/i,
+                /github\.com\/ehuerta6\/emiStack\/blob\/main\/(.+?)(?:#.*)?$/i,
               )?.[1];
               const linkedItem =
                 linkedPath &&
@@ -856,7 +856,7 @@ function App() {
       <main ref={mainContent} id="main-content" className="main-content">
         <div className="topbar">
           <div className="breadcrumbs">
-            <span>AI Toolkit</span>
+            <span>emiStack</span>
             <ChevronRight size={13} />
             <span>
               {selected ? categoryTitles[selected.category] : pageTitle}
@@ -914,7 +914,7 @@ function App() {
           <GuideDocumentPage
             eyebrow="REPOSITORY INSTRUCTIONS"
             title="AGENTS.md"
-            subtitle="Canonical operating rules for agents working inside AI Toolkit."
+            subtitle="Canonical operating rules for agents working inside emiStack."
             path="AGENTS.md"
             content={agentsGuideContent}
             error={agentsGuideError}
@@ -958,7 +958,7 @@ function Brand({ onClick }: { onClick: () => void }) {
       <span className="brand-mark">
         <Command size={17} strokeWidth={2.5} />
       </span>
-      <span className="brand-name">AI Toolkit</span>
+      <span className="brand-name">emiStack</span>
     </button>
   );
 }
@@ -1025,7 +1025,7 @@ function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
   return (
     <div className="page-wrap overview-page">
       <section className="overview-intro">
-        <p className="eyebrow">AI TOOLKIT / CANONICAL CONFIGURATION</p>
+        <p className="eyebrow">EMISTACK / CANONICAL CONFIGURATION</p>
         <h1>A field guide to reusable engineering.</h1>
         <p className="intro-description">
           Browse focused workflows, interactive playbooks, and reusable

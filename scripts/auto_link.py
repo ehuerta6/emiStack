@@ -16,7 +16,7 @@ from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-MARKER = "<!-- ai-toolkit-auto-link -->"
+MARKER = "<!-- emistack-auto-link -->"
 STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has", "have",
     "in", "is", "it", "its", "of", "on", "or", "that", "the", "to", "was", "were",
@@ -43,7 +43,7 @@ def github_request(
         "Accept": "application/vnd.github+json",
         "Authorization": f"Bearer {token}",
         "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "ai-toolkit-auto-link",
+        "User-Agent": "emistack-auto-link",
     }
     data = None
     if payload is not None:

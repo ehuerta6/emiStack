@@ -4,7 +4,7 @@ Status: Accepted
 
 ## Context
 
-When expanding AI Toolkit's Workflow Playbooks / Runbooks (Issue #115), we evaluated 2025–2026 empirical findings on Multi-Agent Debate (MAD), adversarial critique, LLM Councils, and parallel web research to ensure our runbooks improve real decision quality without wasting tokens or triggering false consensus.
+When expanding emiStack's Workflow Playbooks / Runbooks (Issue #115), we evaluated 2025–2026 empirical findings on Multi-Agent Debate (MAD), adversarial critique, LLM Councils, and parallel web research to ensure our runbooks improve real decision quality without wasting tokens or triggering false consensus.
 
 ## Key Research Principles Adopted
 
@@ -17,5 +17,5 @@ When expanding AI Toolkit's Workflow Playbooks / Runbooks (Issue #115), we evalu
 
 ## Consequences
 
-- AI Toolkit's Portal and `WORKFLOWS.md` organize **18 Runbooks** across five domains: **Adversarial & Debate**, **Deep Research**, **Engineering**, **Audit & Ops**, and **Learning & Career**.
+- emiStack's Portal and `WORKFLOWS.md` organize **18 Runbooks** across five domains: **Adversarial & Debate**, **Deep Research**, **Engineering**, **Audit & Ops**, and **Learning & Career**.
 - Every runbook specifies its **trigger signal**, **step sequence** (skills, agents, templates), **governing rules**, **model budget**, **decision gate**, and a ready-to-copy kickoff prompt.

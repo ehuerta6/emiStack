@@ -4,9 +4,9 @@ Status: Accepted
 
 ## Context
 
-Issue [#111](https://github.com/ehuerta6/AI-ToolKit/issues/111) evaluates six candidate specialized agents to expand review and maintenance capabilities without duplicating existing skills/agents or wasting tokens on redundant subagent hops.
+Issue [#111](https://github.com/ehuerta6/emiStack/issues/111) evaluates six candidate specialized agents to expand review and maintenance capabilities without duplicating existing skills/agents or wasting tokens on redundant subagent hops.
 
-AI Toolkit's agent principle (from `AGENTS.md`): **use specialized agents only when isolating responsibility or context materially improves quality; do straightforward work directly.**
+emiStack's agent principle (from `AGENTS.md`): **use specialized agents only when isolating responsibility or context materially improves quality; do straightforward work directly.**
 
 ## Evaluation Matrix
 

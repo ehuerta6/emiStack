@@ -20,7 +20,7 @@ python3 setup/install.py --profile fullstack --agent claude-code
 To try a single skill without installing it permanently (supported by `vercel-labs/skills`):
 
 ```sh
-npx skills use ehuerta6/AI-ToolKit@grill-me --agent claude-code
+npx skills use ehuerta6/emiStack@grill-me --agent claude-code
 ```
 
 ## Generate Codex TOML agent definitions

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Consistency checks for the AI Toolkit catalog."""
+"""Consistency checks for the emiStack catalog."""
 
 from pathlib import Path
 import re
