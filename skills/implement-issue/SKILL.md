@@ -33,7 +33,7 @@ Before editing:
 
 - read applicable project instructions;
 - inspect surrounding implementation;
-- find assertions that encode the old behavior and distinguish them from guarantees that must still hold;
+- inspect related tests for assertions that encode the old behavior and distinguish them from guarantees that must still hold;
 - identify existing patterns and abstractions;
 - identify configured validation commands;
 - inspect relevant schema, API, state, or UI boundaries.
@@ -92,7 +92,7 @@ When behavior changes:
 - reuse existing dependencies and patterns when suitable;
 - avoid speculative abstractions or future-facing architecture.
 
-If a bug appears during implementation, use `debug-with-evidence`.
+For an in-scope bug, use `debug-with-evidence` when installed. Otherwise reproduce the failure, identify its cause and replay the failing case to confirm the fix. Report any reproduction gap.
 
 ### 5. Verify acceptance criteria
 
