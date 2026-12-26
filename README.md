@@ -4,6 +4,8 @@ Reusable configuration for AI-assisted software engineering, with selected workf
 
 Browse this README to find configuration. Use [WORKFLOWS.md](WORKFLOWS.md) to choose a process for a specific task.
 
+For each feature, deliver the smallest useful outcome that meets confirmed needs. Keep the code readable and match safeguards to the project's risks. See [the five steps](WORKFLOWS.md#scope-first-engineering) and [engineering rules](rules/engineering.md).
+
 ## Developer Portal
 
 The read-only [Developer Portal](https://ehuerta6.github.io/emiStack/) is the
