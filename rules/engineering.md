@@ -16,7 +16,9 @@ Understand the smallest correct change before writing code.
 
 ## Scope
 
-Implement the requested behavior and nothing unrelated.
+Define the minimum valuable product per feature as the smallest end-to-end outcome that satisfies the confirmed need. Check project evidence for users, scale, permissions and risks that affect the design. State and verify material assumptions. Ask about unresolved choices that change the outcome.
+
+Keep authorized CRUD flows direct. Require a concrete product, data or risk reason for recovery features, historical edit locks or append-only corrections. Before deleting related records, verify ownership, retention and recovery needs. A confirmation can prevent accidental clicks but cannot establish authorization or data integrity.
 
 Do not bundle:
 
@@ -25,7 +27,7 @@ Do not bundle:
 - cleanup with no connection to the task;
 - architecture for hypothetical future requirements.
 
-If additional work is discovered, surface it separately.
+Keep unrelated findings and future improvements separate from delivery.
 
 ## Simplicity
 
@@ -33,9 +35,9 @@ Prefer:
 
 - direct code;
 - explicit behavior;
-- clear domain names;
+- descriptive function, variable and type names without unexplained abbreviations;
 - existing project patterns;
-- focused functions and components.
+- focused responsibilities and control flow a reader can follow without explanatory narration.
 
 Avoid premature:
 
@@ -47,7 +49,7 @@ Avoid premature:
 - dependencies;
 - extensibility.
 
-Readable duplication can be better than the wrong abstraction.
+Split responsibilities when doing so makes behavior easier to understand or change. Readable duplication can be better than the wrong abstraction.
 
 Before adding code, choose the first option that fully meets the requirement:
 
