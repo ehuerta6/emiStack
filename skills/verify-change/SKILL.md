@@ -24,6 +24,10 @@ Determine:
 
 Use the issue, spec, and final diff as evidence.
 
+For a changed business rule, trace the affected transition from the prior state through the action to the stored result and relevant side effects. Where permissions differ, check both allowed and denied operations for the affected roles. When updating an old expectation, retain independent guarantees such as preventing duplicate awards under concurrent requests. Target plausible failures only.
+
+For performance claims, compare the same workload under equivalent conditions before and after the change. Report missing baselines or measurement limits.
+
 ### 2. Discover repository checks
 
 Inspect the repository for configured validation such as:

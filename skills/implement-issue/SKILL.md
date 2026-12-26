@@ -23,9 +23,9 @@ Read the complete issue:
 - linked issues;
 - blockers.
 
-Identify the behavior the issue must deliver.
+Identify the user outcome, scope boundary and observable acceptance criteria. Check material assumptions against the project before asking the user to resolve a product choice.
 
-If the issue depends on unresolved product decisions, stop implementation and surface them.
+If a consequential product choice remains open, summarize the ambiguity plainly and pause the affected work.
 
 ### 2. Inspect the repository
 
@@ -33,7 +33,7 @@ Before editing:
 
 - read applicable project instructions;
 - inspect surrounding implementation;
-- inspect related tests;
+- inspect related tests for assertions that encode the old behavior and distinguish them from guarantees that must still hold;
 - identify existing patterns and abstractions;
 - identify configured validation commands;
 - inspect relevant schema, API, state, or UI boundaries.
@@ -58,6 +58,8 @@ Prefer the smallest **complete and readable** change. Apply the existing enginee
 3. Use platform or standard-library capabilities before adding dependencies.
 4. Reuse installed dependencies where appropriate.
 5. Implement the smallest correct new code when none of the above meets the requirement.
+
+Keep authorized workflows direct. Check project requirements and risks before adding restrictions, recovery flows or infrastructure. Use descriptive names and straightforward control flow. Surface future ideas separately.
 
 Avoid speculative factories, generalized services, wrappers, future-facing flags, and parallel abstractions. Don't equate fewer lines with better code; preserve necessary validation, failures, access controls, and tests. Keep explanatory comments for invariants, constraints, and non-obvious tradeoffs rather than narrating obvious code.
 
@@ -90,7 +92,7 @@ When behavior changes:
 - reuse existing dependencies and patterns when suitable;
 - avoid speculative abstractions or future-facing architecture.
 
-If a bug appears during implementation, use `debug-with-evidence`.
+For an in-scope bug, use `debug-with-evidence` when installed. Otherwise reproduce the failure, identify its cause and replay the failing case to confirm the fix. Report any reproduction gap.
 
 ### 5. Verify acceptance criteria
 

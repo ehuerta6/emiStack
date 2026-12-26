@@ -6,6 +6,16 @@ These routes are suggestions, not a required sequence. Use only the steps that h
 
 A project may move from discovery to decisions, planning, GitHub Issues, implementation, verification, and pull requests as needed. `docs/` describes verified behavior; `knowledge/` preserves durable approved intent and context when useful. Retrospectives may improve later workflows. These are connected routes, not required stages for every change.
 
+## Scope-first engineering
+
+Use these five steps within the route you choose. For a clear, small fix, inspect the affected path, make the change and check the result directly. Skip separate reports, interviews and retrospectives when they add no value.
+
+1. **Align the outcome.** Identify who needs what, the scope boundary and an observable sign of success. If unclear, summarize in plain language and ask only about consequential product choices the project cannot answer. Use `product-grill` for product discovery, `grill-me` for joint technical decisions and `to-spec` when a durable spec helps.
+2. **Inspect the project.** Trace the issue or spec through relevant instructions, existing flows, architecture and tests. Check what already exists before proposing infrastructure. Use `ai-config-builder` for configuration adoption only when that is part of the task.
+3. **Choose the smallest complete change.** Follow the [engineering rules](rules/engineering.md). Use `implement-issue` for an approved issue. Keep one user outcome across reviewable increments. Surface optional improvements separately with their tradeoffs.
+4. **Verify the outcome.** Use `debug-with-evidence` to reproduce a bug, then repeat the same steps to confirm the fix. With `verify-change` or project checks, test affected business rules and invariants, drive changed UI journeys through the real interface, or compare performance before and after under equivalent conditions. Report gaps separately from observed results.
+5. **Learn from use.** After meaningful work, use `retro` to identify avoided scope, errors, rework, friction and remaining uncertainty. Keep local decisions in the project. Propose reusable improvements with evidence for review before adoption.
+
 ## Router
 
 Choose the route that matches the work in front of you. These are independent entry points; the diagram does not prescribe a lifecycle or require moving through every route. The detailed guidance below remains the source of truth if Mermaid is unavailable.
