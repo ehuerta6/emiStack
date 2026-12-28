@@ -73,6 +73,15 @@ Check the user action, observed result, and relevant persisted or external side 
 
 Do not drive the entire feature map for every PR; target changed behavior and plausible regressions. Use `create-verification-skill` to establish reusable project-local instructions only when a meaningful verification gap warrants it, and `maintain-verification-skill` when that skill or feature map drifts. If interactive verification is not available, clearly report the gap and use the best reliable signal available.
 
+#### Rendered UI
+
+For affected web layouts, use the project's permitted browser tools. Keep the same data, state and viewport height across comparisons. Wait for content, fonts (`document.fonts.ready`) and layout to settle.
+
+1. Inspect both sides of each affected breakpoint. For a `min-width` of 800px, compare 799 and 800 CSS pixels. Resize the relevant container for container queries.
+2. Measure visible outer controls that should align in the same row with `getBoundingClientRect()`. Compare height and the intended edge using `max − min` in CSS pixels. Check `getComputedStyle()` for relevant style differences. Apply project tolerances and account for intentional wrapping and nested controls.
+3. At initial scroll, compare the first meaningful item's top and bottom with the usable viewport or scroll area, excluding fixed overlays. Record how much content is visible and any scroll needed to reach the primary task.
+4. Run a separate visual critique against the brief. Assess hierarchy, density and reachability independently of the measurements. Distinguish confirmed defects from design questions. After fixes, repeat the affected checks under the same conditions.
+
 ### 5. Run required completion checks
 
 Before delivery, run the repository's relevant full checks.
@@ -108,6 +117,8 @@ For documentation changes, check behavior and deployment claims against current 
 ### 7. Report evidence
 
 For real-app verification, record the journey driven, environment, tested revision, observed behavior and side effects, and sanitized evidence artifacts. Screenshots or recordings supplement explicit assertions; do not treat visual appearance alone as proof of persistence or correctness.
+
+For rendered UI, group evidence by **Context** (surface, state, role, theme, viewport), **Expected** (project requirement or task), **Observed** (measurements with units and visual observations), **Impact** (effect on the task) and **Coverage** (visually inspected, measured, unavailable or skipped, with reasons for gaps).
 
 Report each meaningful check and its actual result, identifying the exact
 revision it evaluated. For PR verification, capture the current head SHA and

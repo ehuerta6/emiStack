@@ -201,13 +201,12 @@ A simple interface can still be deliberate.
 
 For UI tasks with explicit viewport, theme, or state requirements, plan the relevant checks before reviewing. Confirm the needed states are reachable with existing data or fixtures; use focused tests or isolated fixtures for gaps when justified. Record each requirement as visually inspected, automated, unavailable, or skipped. Automated checks do not replace visual inspection. Keep this proportional to the task.
 
-When implementation tools allow rendered inspection:
+When rendered inspection is available:
 
-1. build the complete intended change;
-2. inspect relevant desktop and smaller-screen states;
-3. collect problems into one batch;
-4. fix the batch;
-5. perform one final confirmation pass.
+1. Inspect relevant desktop and smaller-screen states of the existing surface or completed change. Compare adjacent widths on either side of affected breakpoints with the same state and height.
+2. Make an independent visual critique pass before editing. Starting at initial scroll, identify the first useful content, what competes for attention and how much scrolling the primary action requires. Judge density against the surface's job.
+3. Check suspected layout issues against the DOM. Compare visible outer boxes in the same row and measure content obscured by fixed controls. Use `verify-change` when available for detailed measurements. Separate observed defects from preferences.
+4. Report context, expected behavior, observations with measurements, user impact and coverage gaps. For review-only work, stop here. When edits are requested, batch in-scope fixes and repeat the same checks once.
 
 Do not enter an endless polish loop.
 
