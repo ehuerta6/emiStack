@@ -4,7 +4,7 @@ Scenario-based guide for using emiStack.
 
 These routes are suggestions, not a required sequence. Use only the steps that help with the task. For a single reusable workflow, load its skill; for durable multi-chat context, start from a Project Instruction preset.
 
-A project may move from discovery to decisions, planning, GitHub Issues, implementation, verification, and pull requests as needed. `docs/` describes verified behavior; `knowledge/` preserves durable approved intent and context when useful. Retrospectives may improve later workflows. These are connected routes, not required stages for every change.
+A project may move from discovery to decisions, planning, GitHub Issues, implementation, verification, and pull requests as needed. `docs/` describes verified behavior; existing decision records preserve durable approved intent and context when useful. Retrospectives may improve later workflows. These are connected routes, not required stages for every change.
 
 ## Scope-first engineering
 
@@ -41,7 +41,7 @@ Use the matching section below for the complete steps, links, and boundaries. No
 | Setting up AI in an empty repo | [Empty repo needs minimal AI setup](#empty-repo-needs-minimal-ai-setup) |
 | Adopting configuration into an existing project | [Existing project adoption](#existing-project-adoption) |
 | Reviewing configuration that's already in use | [Existing project maintenance](#existing-project-maintenance) |
-| Retrieving or reviewing durable project knowledge | [Project knowledge](#project-knowledge) |
+| Finding approved decisions | [Project context](#project-context) |
 | Understanding and practicing concepts from completed AI-assisted work | [Teach a completed change](#teach-a-completed-change) |
 | Creating, cleaning, or reviewing personal learning notes | [Personal learning notes](#personal-learning-notes) |
 | Creating a multi-chat workspace | [New ChatGPT or Claude Project](#new-chatgpt-or-claude-project) |
@@ -130,11 +130,9 @@ For local Codex setups, first check whether relevant skills are already installe
 Project-specific behavior and architecture take priority over reusable defaults.
 
 
-## Project knowledge
+## Project context
 
-Use `project-knowledge` when relevant durable context can inform a task, when an approved decision or verified lesson should be preserved, or when the user explicitly requests a Knowledge Review. Start with the repository's `knowledge/README.md` when it exists, then search only notes relevant to the current task. GitHub keeps issue and pull request history; knowledge notes link to that history rather than copying it. Do not create notes for routine changes.
-
-During an approved issue, retrieve relevant knowledge and capture only durable outcomes. During PR review, check relevant notes against the diff and offer a review if material contradictions emerge. For existing-project adoption, inspect local knowledge and instructions, then recommend `ADD`, `KEEP EXISTING`, `REPLACE`, or `SKIP`; do not add knowledge files or replace instructions unconditionally. Run a full Knowledge Review only on request. See [project-knowledge](skills/project-knowledge/SKILL.md).
+Read the project's instructions and follow links to relevant specifications, decisions and issue history. Distinguish approved plans from verified behavior. Update the existing source when a decision changes and link its approval. Preserve local conventions and ask before replacing instructions.
 
 ## Teach a completed change
 
@@ -146,7 +144,7 @@ Use [retro](skills/retro/SKILL.md) to improve the AI workflow, [mentor](agents/m
 
 ## Personal learning notes
 
-Use [learning-notes](skills/learning-notes/SKILL.md) for requested work on personal study notes in an authorized local Markdown workspace, including notes opened in Obsidian. Use `project-knowledge` for durable project decisions and context. For teaching, practice, and learning progression, follow the relevant learning Project Instructions, such as [learning-coach](project-instructions/learning-coach.md).
+Use [learning-notes](skills/learning-notes/SKILL.md) for requested work on personal study notes in an authorized local Markdown workspace, including notes opened in Obsidian. For teaching, practice, and learning progression, follow the relevant learning Project Instructions, such as [learning-coach](project-instructions/learning-coach.md).
 
 
 ## Existing project maintenance
@@ -403,7 +401,7 @@ Invoke `agents/security-auditor.md` (with `rules/security.md`) before merging or
 
 - Use `unslop` to clean inflated or low-signal technical prose and `humanizer` to restore natural voice while preserving facts (grounded in `rules/writing.md`).
 - Use `writing-for-agents` when authoring or trimming `AGENTS.md`, `SKILL.md`, or prompts.
-- Invoke `agents/docs-maintainer.md` after meaningful code or workflow changes to synchronize `README.md`, `WORKFLOWS.md`, `docs/`, and `knowledge/`.
+- Invoke `agents/docs-maintainer.md` after meaningful code or workflow changes to synchronize `README.md`, `WORKFLOWS.md`, project documentation, and decision records.
 
 ## Learning alongside implementation
 
@@ -415,7 +413,12 @@ Draft a compact, model-agnostic prompt for Codex, Claude Code, or another coding
 
 ## Workflow Playbooks (End-to-End Recipes)
 
-Playbooks combine skills, agents, rules, and templates into repeatable sequences for common engineering, adversarial debate, deep research, and career jobs (informed by [Issue #115](knowledge/decisions/ecosystem-comparison-pstack-pocock.md) and [Runbook Design Principles](knowledge/decisions/adversarial-and-research-runbooks.md)). Skip steps that add no signal. All **18 interactive runbooks** with copyable kickoff prompts are browsable in the Developer Portal under **Playbooks**.
+Playbooks combine skills, agents, rules, and templates into repeatable sequences for common engineering, adversarial debate, deep research, and career jobs (see [#115](https://github.com/ehuerta6/emiStack/issues/115)). Skip steps that add no signal. All **18 interactive runbooks** with copyable kickoff prompts are browsable in the Developer Portal under **Playbooks**.
+
+Use independent first passes for contested decisions. Limit debate to two or three rounds, stop when evidence runs out, and preserve supported dissent. Send accepted findings back to the implementer and verify repairs. For broad research, split reads across three to five scoped researchers when useful, cross-check conflicting evidence and have one writer verify citations. Keep unresolved conflicts visible. Agent consensus cannot grant approval.
+
+The [agent evaluation](https://github.com/ehuerta6/emiStack/issues/111) reserved separate roles for security and documentation. Use PR review for excess complexity, impeccable for UI critique and adversarial skills for debate. Keep reporting with the person or agent doing the work.
+
 
 ### Adversarial & Debate Runbooks
 
@@ -429,7 +432,7 @@ Playbooks combine skills, agents, rules, and templates into repeatable sequences
 
 - **Deep Web Research Fan-Out & Decision Matrix:** `research-and-compare` (1 researcher per option + 1 cross-cutting contrast researcher with controlled overlap) → decision record (cited matrix + flip thresholds).
 - **Pro vs. Con Anti-Hype Due Diligence:** `research-and-compare` (bipolar Pro-Evidence vs. Red-Team Contra-Evidence, excluding SEO fluff) → `adversarial-discovery` (1 rebuttal round) → `Adopt / Trial / Reject` verdict.
-- **Volatile Info & Freshness Arbitration:** `research-and-compare` (official docs, changelogs, recent analyses) → deterministic freshness/authority arbitration (flag equal-authority ties as `OPEN CONFLICT`) → optional `project-knowledge`.
+- **Volatile Info & Freshness Arbitration:** `research-and-compare` (official docs, changelogs, recent analyses) → deterministic freshness/authority arbitration (flag equal-authority ties as `OPEN CONFLICT`).
 
 ### Engineering, Audit & Learning Runbooks
 
@@ -439,7 +442,7 @@ Playbooks combine skills, agents, rules, and templates into repeatable sequences
 - **Bug Investigation & Regression Fix:** reproduction steps and observed behavior → `debug-with-evidence` → `agents/test-engineer.md` → `verify-change` → `agents/pr-reviewer.md` → `github-flow`.
 - **Real-App Verification Harness & Maintenance:** `create-verification-skill` / `maintain-verification-skill` → `verify-change`.
 - **Project Adoption & AI Config Audit:** `project-audit` → `ai-config-builder` (`ADD / KEEP EXISTING / REPLACE / SKIP`) → `writing-for-agents`.
-- **Docs, Knowledge & Post-PR Compounding:** `agents/docs-maintainer.md` → `project-knowledge` → `unslop` → `retro` → `python3 scripts/validate_catalog.py`.
+- **Documentation and Post-PR Review:** `agents/docs-maintainer.md` → `unslop` → `retro` → `python3 scripts/validate_catalog.py`.
 - **Session Handoff & Coding-Agent Delegation:** `handoff` (`templates/HANDOFF.md`) → independent `verify-change` on returned claims.
 - **Active Learning & Study Loop:** `project-instructions/TRACE.md` or `project-instructions/learning-coach.md` + optional `agents/mentor.md` → `learning-notes`.
 - **Resume Roast, Claim-Guard & Interview Prep:** `resume-review` + `project-instructions/resume-reviews.md` → `humanizer`/`unslop` → `project-instructions/interview-prep.md`.
@@ -460,7 +463,7 @@ Agents and operators can match an incoming request to a playbook using the prima
 | Failing test, error stack, regression | Bug Investigation & Regression Fix (`debug-with-evidence`) |
 | "Roast this UI", layout, a11y, polish | UI/UX Visual Roast & Verified Repair (`impeccable` + `rules/ui.md`) |
 | Auth, RLS, Firestore rules, secrets, migrations | High-Stakes Adversarial Code & Security Panel (`security-auditor` / `supabase-database-reviewer` / `firebase`) |
-| Stale README, catalog drift, prompt cleanup | Docs, Knowledge & Post-PR Compounding (`docs-maintainer` + `unslop`) |
+| Stale README, catalog drift, prompt cleanup | Documentation and Post-PR Review (`docs-maintainer` + `unslop`) |
 | Study, exam prep, or resume/interview prep | Active Learning Loop (`TRACE`) / Resume Roast (`resume-review`) |
 
 ## Core principle

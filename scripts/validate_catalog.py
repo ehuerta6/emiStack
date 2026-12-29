@@ -140,7 +140,7 @@ def main() -> int:
         if not {".git", "node_modules", "dist"}.intersection(path.parts)
     )
     path_pattern = re.compile(
-        r"(?<![\w./-])((?:skills|agents|rules|templates|project-instructions|scripts|setup|knowledge)/[\w./-]+\.(?:md|py|json))(?![\w.-])"
+        r"(?<![\w./-])((?:skills|agents|rules|templates|project-instructions|scripts|setup)/[\w./-]+\.(?:md|py|json))(?![\w.-])"
     )
     for doc in docs:
         text = doc.read_text(encoding="utf-8")

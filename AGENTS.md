@@ -25,7 +25,7 @@ Load applicable stable rules from `rules/`:
 - `ui.md` — UI and accessibility
 - `definition-of-done.md` — completion criteria
 
-When durable project context is relevant, consult [knowledge/README.md](knowledge/README.md) and load the `project-knowledge` skill. Search only for notes relevant to the current task.
+Follow project instructions to relevant decisions, specifications and GitHub history. Use `rules/context.md` to resolve conflicts.
 
 ## Skills
 

@@ -38,7 +38,7 @@ Before editing:
 - identify configured validation commands;
 - inspect relevant schema, API, state, or UI boundaries.
 
-When `knowledge/README.md` exists and durable context could affect the issue, read its guide and retrieve only relevant notes. Load `project-knowledge` when available. Capture or update a note only when the work produces durable knowledge; a routine issue does not require one.
+Follow project instructions to relevant approved decisions. Link the approval in the existing source if a decision changes.
 
 Use the existing architecture unless the issue requires changing it.
 

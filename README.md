@@ -76,7 +76,7 @@ Preserve existing global and project instructions when adding this guidance. Upd
 
 ### Claude Code (discovery documented; not tested locally)
 
-Claude Code supports project skills in `.claude/skills/<skill-name>/SKILL.md` and personal skills in `~/.claude/skills/`. The canonical skills in this repository can be selectively installed with the [skills CLI](https://github.com/vercel-labs/skills), for example `npx skills add ehuerta6/emiStack -g -a claude-code -s project-knowledge`. It reads project `CLAUDE.md` instructions. Claude Code v2.1.277 and later can also read `AGENTS.md`, depending on project-instruction settings; by default it reads `AGENTS.md` only when there is no `CLAUDE.md`, `.claude/CLAUDE.md`, or `CLAUDE.local.md` in the working directory or an ancestor. When both instruction files are needed, use an `@AGENTS.md` import in the loaded `CLAUDE.md`; a prose pointer alone does not guarantee that file is read. Check the installed behavior before relying on `AGENTS.md`, and preserve existing project instructions. See [Claude Code memory and project instructions](https://code.claude.com/docs/en/memory) and [Claude Code skills](https://code.claude.com/docs/en/skills). The CLI usage is documented, not tested locally.
+Claude Code supports project skills in `.claude/skills/<skill-name>/SKILL.md` and personal skills in `~/.claude/skills/`. The canonical skills in this repository can be selectively installed with the [skills CLI](https://github.com/vercel-labs/skills), for example `npx skills add ehuerta6/emiStack -g -a claude-code -s review-pr`. It reads project `CLAUDE.md` instructions. Claude Code v2.1.277 and later can also read `AGENTS.md`, depending on project-instruction settings; by default it reads `AGENTS.md` only when there is no `CLAUDE.md`, `.claude/CLAUDE.md`, or `CLAUDE.local.md` in the working directory or an ancestor. When both instruction files are needed, use an `@AGENTS.md` import in the loaded `CLAUDE.md`; a prose pointer alone does not guarantee that file is read. Check the installed behavior before relying on `AGENTS.md`, and preserve existing project instructions. See [Claude Code memory and project instructions](https://code.claude.com/docs/en/memory) and [Claude Code skills](https://code.claude.com/docs/en/skills). The CLI usage is documented, not tested locally.
 
 ## Choosing configuration
 
@@ -116,12 +116,6 @@ For a focused, practice-driven learning method across programming, mathematics, 
 Path: `skills/ai-config-builder/SKILL.md`
 
 Design or evolve skills, agents, rules, templates, and Project Instructions without unnecessary duplication.
-
-### `project-knowledge` (testing)
-
-Path: `skills/project-knowledge/SKILL.md`
-
-Retrieve, capture, reconcile, and review durable project knowledge without duplicating GitHub work history or official documentation.
 
 ### `project-audit`
 
@@ -387,7 +381,7 @@ Independent read-only reviewer for trust boundaries, authentication vs authoriza
 
 Path: `agents/docs-maintainer.md`
 
-Synchronize repository documentation, guides, changelogs, and `knowledge/` notes against verified code changes without editing application logic.
+Synchronize repository documentation, guides, changelogs, and decision records against verified code changes without editing application logic.
 
 # Rules
 
@@ -534,7 +528,6 @@ For long-running, multi-chat research projects with shared sources, findings, de
 - `templates/` — reusable artifact structures
 - `project-instructions/` — reusable multi-chat project behavior
 - `setup/` — profile installer CLI (`setup/install.py`), curated profiles (`setup/profiles.json`), and Codex agent TOML generator
-- `knowledge/` — durable repository decisions and ecosystem comparisons (`knowledge/README.md`)
 - `scripts/` — catalog validator (`scripts/validate_catalog.py`) and automatic Issue/PR linking (`scripts/auto_link.py`)
 - `AGENTS.md` — instructions for agents working inside this repository
 - `WORKFLOWS.md` — scenario-based guide and end-to-end Workflow Playbooks
