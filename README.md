@@ -1,47 +1,51 @@
 # emiStack
 
-Reusable configuration for AI-assisted software engineering, with selected workflows for research, writing, learning, and multi-chat workspaces.
+Reusable skills, agents and workflows for AI-assisted software engineering. Start with a task like reviewing a PR, debugging a regression or planning a batch of issues.
 
-Browse this README to find configuration. Use [WORKFLOWS.md](WORKFLOWS.md) to choose a process for a specific task.
-
-For each feature, deliver the smallest useful outcome that meets confirmed needs. Keep the code readable and match safeguards to the project's risks. See [the five steps](WORKFLOWS.md#scope-first-engineering) and [engineering rules](rules/engineering.md).
-
-## Developer Portal
-
-The read-only [Developer Portal](https://ehuerta6.github.io/emiStack/) is the
-catalog and workflow guide. Initial deployment requires setting the repository's
-Pages source to **GitHub Actions** under **Settings → Pages → Build and deployment**.
-To run it locally:
-
-```sh
-cd portal
-npm ci
-npm run dev
-```
-
-The portal reads canonical Markdown from this repository when it builds. Run
-`python3 scripts/validate_catalog.py` from the repository root to check skill
-metadata and local Markdown references. Run `npm run build` from `portal/` to
-create the production site; both checks run in GitHub Actions for catalog and
-portal changes.
-
-Projects can adopt only what they need. Keep product behavior, architecture, and other project-specific decisions in the project repository.
-
-## Skills-first distribution
-
-emiStack is the canonical vault for useful AI configuration, but **installable skills are the preferred delivery surface for repeatable behavior**. When a rule, agent practice, template, or lesson materially improves an existing skill's workflow, update that skill first. Preserve the original canonical artifact and embed only the small, relevant operational subset that lets a skill work after selective `npx skills` installation—even when the rest of this repository is unavailable. Project rules and decisions still override generic skill guidance.
-
-Do not copy entire rule files into every skill, turn distinct agents into fake skills, or add a skill merely to distribute static rules. Templates, agents, rules, and Project Instructions remain useful in their own right. Keep related instructions consistent when a canonical rule changes; do not claim that `npx skills update` synchronizes anything except installed skills.
-
+[Quick start](#quick-start) · [Developer Portal](https://ehuerta6.github.io/emiStack/) · [Choose a workflow](WORKFLOWS.md) · [Catalog](#catalog)
 
 ## Quick start
 
-- **Choose a workflow:** start with the scenario router in [WORKFLOWS.md](WORKFLOWS.md), then load the relevant skills.
-- **Use skills in Codex:** [install selected skills globally](#codex-shared-configuration) instead of copying them into each local project.
-- **Adopt configuration into a project:** inspect its existing instructions, stack, and conventions; classify what to add or keep using [WORKFLOWS.md](WORKFLOWS.md). Keep product-specific behavior in that repository, and install stack-specific skills only where they apply.
-- **Set up a multi-chat workspace:** choose a Project Instructions preset below and tailor it with `skills/ai-config-builder/SKILL.md`.
+1. Pick a task in the [workflow guide](WORKFLOWS.md#router). Follow your project's instructions first.
+2. Open the linked skill to read it. To install just the PR review skill globally for Codex, run the command below.
+3. From your project, ask Codex to review a specific PR against its issue and report missing verification.
 
-The catalog below lists each artifact's canonical path and purpose.
+```sh
+npx skills add ehuerta6/emiStack -g -a codex -s review-pr
+```
+
+**Installation copies skills only.** Updates to this repository do not refresh those copies automatically. Agents, rules and Project Instructions have separate setup steps. See [Codex](#codex-shared-configuration), [Claude Code](#claude-code) or [setup profiles](setup/README.md).
+
+## Catalog
+
+[Skills](#skills) · [Agents](#agents) · [Rules](#rules) · [Templates](#templates) · [Project Instructions](#project-instructions)
+
+For an existing repository, [check what it already uses](WORKFLOWS.md) before adding configuration. For a multi-chat workspace, choose a [preset](#project-instructions) and tailor it with [ai-config-builder](skills/ai-config-builder/SKILL.md).
+
+## Choosing configuration
+
+Choose the smallest artifact that fits the job.
+
+```mermaid
+flowchart LR
+  project["Project-specific<br/>decisions"] -->|take precedence over| reusable
+  guides["README catalog<br/>WORKFLOWS router"] -->|help choose| reusable
+  reusable["Reusable configuration — adopt what fits<br/><br/>Skills · repeatable workflows<br/>Agents · focused roles<br/>Rules · stable guidance<br/>Templates · artifact starting points<br/>Project Instructions · workspace context"]
+```
+
+| Artifact | Use it for |
+| --- | --- |
+| Skill | A repeatable task workflow, such as [research-and-compare](skills/research-and-compare/SKILL.md). |
+| Agent | A focused role that benefits from its own instructions or review context. |
+| Rule | A stable constraint that should guide many kinds of work, such as [security](rules/security.md). |
+| Template | A starting structure for a recurring document or decision. |
+| Project Instruction | Shared context for a long-running, multi-chat workspace, such as [research-workspace](project-instructions/research-workspace.md). |
+
+You do not need to adopt the whole catalog. In an existing repository, inspect its instructions first, prefer already installed global skills when appropriate, and copy or install project-scoped configuration only when justified. Keep product and architecture decisions in the project. For example, a Firebase project may need the `firebase` skill and `security` rule, but unrelated projects do not.
+
+The catalog also supports nontechnical work. Use [research-and-compare](skills/research-and-compare/SKILL.md) for a focused comparison, [learning-coach](project-instructions/learning-coach.md) for a multi-chat learning workspace, or [project-base](project-instructions/project-base.md) for personal planning that needs continuity across chats. Skills guide a task; Project Instructions hold durable workspace context. The project workspace, not this reusable catalog, should contain personal details and decisions.
+
+For a focused, practice-driven learning method across programming, mathematics, theory, and other subjects, use [TRACE](project-instructions/TRACE.md). TRACE is a general learning cycle; [learning-coach](project-instructions/learning-coach.md) remains the roadmap-driven preset for technical learning, implementation, debugging, and progression.
 
 ## Codex: shared configuration
 
@@ -74,38 +78,11 @@ Codex reads global instructions from `~/.codex/AGENTS.md` and repository-specifi
 
 Preserve existing global and project instructions when adding this guidance. Update a cloned emiStack checkout separately with Git: `npx skills update -g` updates installed skills, **not** this checkout, TOML agent definitions, or rules. Local files and global installations may be unavailable in remote/cloud Codex environments; verify access there rather than assuming it.
 
-### Claude Code (discovery documented; not tested locally)
+### Claude Code
+
+Discovery is documented. Local invocation remains untested.
 
 Claude Code supports project skills in `.claude/skills/<skill-name>/SKILL.md` and personal skills in `~/.claude/skills/`. The canonical skills in this repository can be selectively installed with the [skills CLI](https://github.com/vercel-labs/skills), for example `npx skills add ehuerta6/emiStack -g -a claude-code -s review-pr`. It reads project `CLAUDE.md` instructions. Claude Code v2.1.277 and later can also read `AGENTS.md`, depending on project-instruction settings; by default it reads `AGENTS.md` only when there is no `CLAUDE.md`, `.claude/CLAUDE.md`, or `CLAUDE.local.md` in the working directory or an ancestor. When both instruction files are needed, use an `@AGENTS.md` import in the loaded `CLAUDE.md`; a prose pointer alone does not guarantee that file is read. Check the installed behavior before relying on `AGENTS.md`, and preserve existing project instructions. See [Claude Code memory and project instructions](https://code.claude.com/docs/en/memory) and [Claude Code skills](https://code.claude.com/docs/en/skills). The CLI usage is documented, not tested locally.
-
-## Choosing configuration
-
-Use the smallest artifact that fits the job:
-
-The map below summarizes what each artifact owns and how the repository helps you find and choose it. It is a guide to the catalog, not a requirement to adopt every artifact. Project-specific decisions take precedence over reusable configuration.
-
-```mermaid
-flowchart LR
-  project["Project-specific<br/>decisions"] -->|take precedence over| reusable
-  guides["README catalog<br/>WORKFLOWS router"] -->|help choose| reusable
-  reusable["Reusable configuration — adopt what fits<br/><br/>Skills · repeatable workflows<br/>Agents · focused roles<br/>Rules · stable guidance<br/>Templates · artifact starting points<br/>Project Instructions · workspace context"]
-```
-
-The repository's catalog and workflow guide describe the available choices; they do not prescribe a bundle or mandatory sequence.
-
-| Artifact | Use it for |
-| --- | --- |
-| Skill | A repeatable task workflow, such as [research-and-compare](skills/research-and-compare/SKILL.md). |
-| Agent | A focused role that benefits from its own instructions or review context. |
-| Rule | A stable constraint that should guide many kinds of work, such as [security](rules/security.md). |
-| Template | A starting structure for a recurring document or decision. |
-| Project Instruction | Shared context for a long-running, multi-chat workspace, such as [research-workspace](project-instructions/research-workspace.md). |
-
-You do not need to adopt the whole catalog. In an existing repository, inspect its instructions first, prefer already installed global skills when appropriate, and copy or install project-scoped configuration only when justified. Keep product and architecture decisions in the project. For example, a Firebase project may need the `firebase` skill and `security` rule, but unrelated projects do not.
-
-The catalog also supports nontechnical work. Use [research-and-compare](skills/research-and-compare/SKILL.md) for a focused comparison, [learning-coach](project-instructions/learning-coach.md) for a multi-chat learning workspace, or [project-base](project-instructions/project-base.md) for personal planning that needs continuity across chats. Skills guide a task; Project Instructions hold durable workspace context. The project workspace, not this reusable catalog, should contain personal details and decisions.
-
-For a focused, practice-driven learning method across programming, mathematics, theory, and other subjects, use [TRACE](project-instructions/TRACE.md). TRACE is a general learning cycle; [learning-coach](project-instructions/learning-coach.md) remains the roadmap-driven preset for technical learning, implementation, debugging, and progression.
 
 # Skills
 
@@ -519,6 +496,36 @@ Universal starting point when no specialized Project Instruction preset fits.
 Path: `project-instructions/research-workspace.md`
 
 For long-running, multi-chat research projects with shared sources, findings, decisions, and continuity notes.
+
+# Maintaining emiStack
+
+## Developer Portal
+
+The read-only [Developer Portal](https://ehuerta6.github.io/emiStack/) is the
+catalog and workflow guide. Initial deployment requires setting the repository's
+Pages source to **GitHub Actions** under **Settings → Pages → Build and deployment**.
+To run it locally:
+
+```sh
+cd portal
+npm ci
+npm run dev
+```
+
+The portal reads canonical Markdown from this repository when it builds. Run
+`python3 scripts/validate_catalog.py` from the repository root to check skill
+metadata and local Markdown references. Run `npm run build` from `portal/` to
+create the production site; both checks run in GitHub Actions for catalog and
+portal changes.
+
+Projects can adopt only what they need. Keep product behavior, architecture, and other project-specific decisions in the project repository.
+
+## Skills-first distribution
+
+emiStack is the canonical vault for useful AI configuration, but **installable skills are the preferred delivery surface for repeatable behavior**. When a rule, agent practice, template, or lesson materially improves an existing skill's workflow, update that skill first. Preserve the original canonical artifact and embed only the small, relevant operational subset that lets a skill work after selective `npx skills` installation—even when the rest of this repository is unavailable. Project rules and decisions still override generic skill guidance.
+
+Do not copy entire rule files into every skill, turn distinct agents into fake skills, or add a skill merely to distribute static rules. Templates, agents, rules, and Project Instructions remain useful in their own right. Keep related instructions consistent when a canonical rule changes; do not claim that `npx skills update` synchronizes anything except installed skills.
+
 
 # Repository structure
 
