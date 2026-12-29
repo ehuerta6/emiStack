@@ -37,7 +37,6 @@ import {
   catalog,
   categoryCounts,
   categoryTitles,
-  describeMarkdown,
   loadGuide,
   loadMarkdown,
   skillProfiles,
@@ -64,7 +63,8 @@ type View =
   | CategoryId;
 
 const repository = "https://github.com/ehuerta6/emiStack";
-const ReactMarkdown = lazy(() => import("react-markdown"));
+const loadReader = () => import("react-markdown");
+const ReactMarkdown = lazy(loadReader);
 const categoryIcons = {
   skills: Sparkles,
   agents: Boxes,
@@ -666,9 +666,8 @@ function App() {
     if (mobileNavOpen) mobileMenuButton.current?.focus();
     window.scrollTo({ top: 0, behavior: "smooth" });
     try {
-      const content = await loadMarkdown(item);
+      const [content] = await Promise.all([loadMarkdown(item), loadReader()]);
       if (selectionRequest.current !== requestId) return;
-      setSelected({ ...item, ...describeMarkdown(content, item) });
       setSelectedContent(content);
     } catch {
       if (selectionRequest.current === requestId)
