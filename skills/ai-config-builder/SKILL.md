@@ -1,6 +1,6 @@
 ---
 name: ai-config-builder
-description: Design or evolve reusable AI configuration such as skills, agents, rules, templates, and project instructions without creating unnecessary duplication.
+description: Bootstrap a repository, adopt existing AI configuration, or design skills, agents, rules, templates and project instructions.
 ---
 
 # AI config builder
@@ -13,28 +13,19 @@ Choose the mode that matches the project's current state.
 
 ### Bootstrap
 
-Use when a new or empty project needs the minimum AI configuration required to begin working safely.
-
-Select only immediately useful configuration.
-
-Do not use Bootstrap to discover the product itself. Use `product-grill` for unresolved product requirements when the user should not have to choose technical internals; use `grill-me` when product and technical decisions are both in scope for a user who is comfortable resolving them.
-
-Do not recommend stack-specific or workflow-specific configuration before decisions justify it.
+Use for a minimal starting plan. If the repository already has meaningful code or configuration, continue with Adopt and keep the same checks and report. For unresolved product questions use `product-grill` if available, or `grill-me` for joint product and technical decisions. Defer stack choices until supported by evidence.
 
 ### Adopt
 
-Use when the project is defined or already exists.
+Use when the project is defined or already exists. Preserve local instructions and conventions. Compare reusable configuration against what the project already does.
 
-Inspect the actual project and classify relevant configuration as:
+### Bootstrap and Adopt checks
 
-- ADD
-- KEEP EXISTING
-- REPLACE
-- SKIP
-
-Project-specific behavior takes priority over reusable defaults.
-
-Inspect existing project instructions and decision sources. Preserve local conventions and verify which instructions the client loads before proposing an adapter. Ask before replacing instructions.
+1. **Inspect before selecting.** Identify the client, next task, applicable instructions and linked decisions. Check manifests, scripts and CI for the actual stack and verification commands. Inventory existing project and global skills, rules, agents and workflow routes that affect this task. Record unknowns. An empty repo can still inherit user configuration.
+2. **Select the minimum.** Check available workflow guidance and skill descriptions. Reuse suitable global skills across projects. Keep shared team requirements, project commands and exceptions local. Skip extra roles unless isolation helps. If the catalog is unavailable, work from installed resources and flag any unverified recommendations.
+3. **Map each selected item to its loader.** For a workflow, identify its entry prompt and available steps. For a rule, put the essential constraint or an explicit read instruction with a reachable path in instructions the client loads. Check actual instruction precedence. For an agent, verify a native definition such as a Codex TOML in `.codex/agents/` or Claude Code Markdown with front matter in `.claude/agents/`. If only a role document is available, provide its path for manual use and disclose any missing independent review.
+4. **Preview changes.** From an emiStack checkout, `python3 setup/install.py --list-profiles` lists skill bundles. Preview only relevant operations with `--dry-run` and `--profile NAME --agent CLIENT --scope project`, `--init-project TARGET` or `--generate-codex-agents TEMP_DIR`. Run project-scoped installs from the intended target using the installer's absolute path. Initialization includes GitHub templates. Generate wrappers in an empty staging directory and select only needed roles. Their absolute paths require the checkout to stay accessible. Skip the installer when unavailable or broader than the plan.
+5. **Preserve and verify.** Present the plan before edits. Apply only authorized changes, require explicit approval for replacements and preserve unrelated content. Resolve references from the consuming project, including wrapper targets. Check discovery using the client's inventory when available. To verify loading, use a fresh session to recall a specific rule or exercise the selected role or skill on a harmless task. Distinguish files found, resources listed and behavior observed. Report unavailable checks and any missing prerequisites.
 
 ### Build
 
@@ -142,23 +133,11 @@ Default new configuration to experimental until usage supports promotion, **unle
 
 Match the output to the selected mode.
 
-### Bootstrap
+### Bootstrap and Adopt
 
-Provide:
+For each relevant skill, rule, agent or workflow, report the action, reason, local or global scope, loading path and evidence. Use ADD, KEEP EXISTING (reuse), REPLACE (approval required) or SKIP. Describe adaptations as additions that preserve existing behavior or as proposed replacements when behavior changes.
 
-- minimum starting configuration;
-- why each item is needed now;
-- decisions intentionally deferred until the project is clearer;
-- next discovery step.
-
-### Adopt
-
-For each relevant item provide:
-
-- ADD / KEEP EXISTING / REPLACE / SKIP;
-- why it applies;
-- overlap with existing project behavior;
-- where it should live.
+List omissions, deferred decisions, verification limits and the next useful check or discovery step. Mark new configuration as testing.
 
 ### Build
 
