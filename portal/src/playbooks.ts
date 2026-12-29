@@ -10,6 +10,7 @@ export type PlaybookStep = {
   path?: string;
   kind: "skill" | "agent" | "rule" | "template" | "instruction";
   optional?: boolean;
+  alternative?: boolean;
 };
 
 export type Playbook = {
@@ -33,7 +34,7 @@ export const playbookCategoryLabels: Record<PlaybookCategory, string> = {
   "learning-career": "Learning & Career",
 };
 
-export const playbooks: Playbook[] = [
+const recipes: Playbook[] = [
   // --- ADVERSARIAL & DEBATE (5) ---
   {
     id: "multi-agent-debate-council",
@@ -66,7 +67,8 @@ export const playbooks: Playbook[] = [
       "Run the Adversarial Product & Architecture Design runbook using skills/adversarial-design/SKILL.md: ground in existing docs/code, map open decisions by dependency, use adversarial-discovery only for contested decisions, prototype ungrillable forks, draft a specification, and run agents/spec-reviewer.md before requesting approval.",
     steps: [
       { label: "adversarial-design", path: "skills/adversarial-design/SKILL.md", kind: "skill" },
-      { label: "product-grill / grill-me", path: "skills/product-grill/SKILL.md", kind: "skill" },
+      { label: "product-grill", path: "skills/product-grill/SKILL.md", kind: "skill", alternative: true },
+      { label: "grill-me", path: "skills/grill-me/SKILL.md", kind: "skill", alternative: true },
       { label: "adversarial-discovery", path: "skills/adversarial-discovery/SKILL.md", kind: "skill", optional: true },
       { label: "prototype", path: "skills/prototype/SKILL.md", kind: "skill", optional: true },
       { label: "to-spec", path: "skills/to-spec/SKILL.md", kind: "skill" },
@@ -200,7 +202,8 @@ export const playbooks: Playbook[] = [
       "Run the Idea to Shipped Feature runbook: clarify requirements via product-grill or grill-me, write a specification with to-spec, review with agents/spec-reviewer.md, slice via to-issues, implement via implement-issue + verify-change, and finish with agents/pr-reviewer.md + github-flow.",
     steps: [
       { label: "project-viability", path: "skills/project-viability/SKILL.md", kind: "skill", optional: true },
-      { label: "grill-me", path: "skills/grill-me/SKILL.md", kind: "skill" },
+      { label: "product-grill", path: "skills/product-grill/SKILL.md", kind: "skill", alternative: true },
+      { label: "grill-me", path: "skills/grill-me/SKILL.md", kind: "skill", alternative: true },
       { label: "prototype", path: "skills/prototype/SKILL.md", kind: "skill", optional: true },
       { label: "to-spec", path: "skills/to-spec/SKILL.md", kind: "skill" },
       { label: "spec-reviewer", path: "agents/spec-reviewer.md", kind: "agent" },
@@ -285,8 +288,8 @@ export const playbooks: Playbook[] = [
     kickoffPrompt:
       "Run the Real-App Verification Harness runbook: use skills/create-verification-skill/SKILL.md to generate a project-local verify-<app> skill (or skills/maintain-verification-skill/SKILL.md if one already exists) and prove at least one real user journey.",
     steps: [
-      { label: "create-verification-skill", path: "skills/create-verification-skill/SKILL.md", kind: "skill" },
-      { label: "maintain-verification-skill", path: "skills/maintain-verification-skill/SKILL.md", kind: "skill", optional: true },
+      { label: "create-verification-skill", path: "skills/create-verification-skill/SKILL.md", kind: "skill", alternative: true },
+      { label: "maintain-verification-skill", path: "skills/maintain-verification-skill/SKILL.md", kind: "skill", alternative: true },
       { label: "verify-change", path: "skills/verify-change/SKILL.md", kind: "skill" },
     ],
     rules: ["rules/definition-of-done.md"],
@@ -319,7 +322,7 @@ export const playbooks: Playbook[] = [
     summary:
       "Synchronize docs against verified code, capture only durable approved decisions in existing decision records, clean inflated prose with unslop, and run a retrospective to compound workflow improvements.",
     modelBudget: "Standard model for syncing and unslopping; run catalog validation before finish.",
-    decisionGate: "validate_catalog.py passes + zero unverified claims added to docs.",
+    decisionGate: "Run the target project documentation checks (validate_catalog.py in emiStack) and verify every changed claim.",
     kickoffPrompt:
       "Run the Documentation and Post-PR Review runbook: invoke agents/docs-maintainer.md, capture only durable approved decisions in existing project documentation, clean prose with skills/unslop/SKILL.md, and optionally run skills/retro/SKILL.md.",
     steps: [
@@ -362,8 +365,8 @@ export const playbooks: Playbook[] = [
     kickoffPrompt:
       "Run the Active Learning & Study Loop using project-instructions/TRACE.md (or project-instructions/learning-coach.md for a roadmap): start with a small Try prompt before lecturing, give progressive hints, test transfer, and save durable takeaways with skills/learning-notes/SKILL.md.",
     steps: [
-      { label: "TRACE.md", path: "project-instructions/TRACE.md", kind: "instruction" },
-      { label: "learning-coach", path: "project-instructions/learning-coach.md", kind: "instruction", optional: true },
+      { label: "TRACE.md", path: "project-instructions/TRACE.md", kind: "instruction", alternative: true },
+      { label: "learning-coach", path: "project-instructions/learning-coach.md", kind: "instruction", alternative: true },
       { label: "mentor", path: "agents/mentor.md", kind: "agent", optional: true },
       { label: "learning-notes", path: "skills/learning-notes/SKILL.md", kind: "skill" },
     ],
@@ -390,3 +393,25 @@ export const playbooks: Playbook[] = [
     rules: ["rules/writing.md"],
   },
 ];
+
+function portablePrompt(recipe: Playbook) {
+  const resources = (optional: boolean) => recipe.steps
+    .filter(step => !step.alternative && Boolean(step.optional) === optional)
+    .map(step => step.kind + " " + step.label)
+    .join(", ");
+
+  const alternatives = recipe.steps.filter(step => step.alternative).map(step => step.label);
+  return [
+    "Follow the target project's instructions. Paths below are relative to an emiStack checkout. In other projects, check project files and client-exposed local or global skills and agents by name. Verify access before use. A Markdown agent file supplies guidance only, and installing skills does not install agents.",
+    "Required: " + resources(false) + "." + (alternatives.length ? " Also require one applicable option: " + alternatives.join(" or ") + "." : ""),
+    "Optional: " + (resources(true) || "none") + ". Skip unavailable optional steps. For alternatives use the applicable option. If a required resource is missing, request its source and pause only affected work. Request an independent reviewer when the runtime cannot provide one.",
+    "Reference rules in emiStack: " + recipe.rules.join(", ") + ".",
+    recipe.kickoffPrompt,
+    recipe.decisionGate,
+  ].join("\n");
+}
+
+export const playbooks = recipes.map(recipe => ({
+  ...recipe,
+  kickoffPrompt: portablePrompt(recipe),
+}));
