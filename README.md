@@ -92,7 +92,7 @@ Claude Code supports project skills in `.claude/skills/<skill-name>/SKILL.md` an
 
 Path: `skills/ai-config-builder/SKILL.md`
 
-Design or evolve skills, agents, rules, templates, and Project Instructions without unnecessary duplication.
+Plan a repository’s [initial setup](WORKFLOWS.md#empty-repo-needs-minimal-ai-setup), check what the client loads, or design skills, agents, rules, templates and Project Instructions.
 
 ### `project-audit`
 
