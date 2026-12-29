@@ -49,6 +49,31 @@ def check_local_markdown_links(
                 fail(errors, f"{doc.relative_to(root)} links to missing Markdown file '{destination}'")
 
 
+def field(metadata: str, key: str) -> str:
+    """Read the catalog's single-line fields without consuming the next key."""
+    values = re.findall(rf"^{key}:[ \t]*(.*)$", metadata, re.M)
+    if len(values) != 1:
+        return ""
+    value = values[0].strip()
+    if value.startswith(("'", '"')):
+        return value[1:-1].strip() if value.endswith(value[0]) else ""
+    value = value.split(" #", 1)[0].rstrip()
+    if value.lower() in {"null", "true", "false"} or value.startswith(("#", "[", "{", "|", ">")):
+        return ""
+    return value
+
+
+def check_teaching_policy(path: Path, metadata: str, errors: list[str]) -> None:
+    if re.findall(r"^disable-model-invocation:[ \t]*(.*)$", metadata, re.M) != ["true"]:
+        fail(errors, "teaching requires disable-model-invocation: true for Claude Code")
+    config = path.parent / "agents/openai.yaml"
+    text = config.read_text(encoding="utf-8") if config.is_file() else ""
+    sections = re.findall(r"^policy:[ \t]*\n((?: +[^\n]*\n)*)", text + "\n", re.M)
+    policy = sections[0] if len(sections) == 1 else ""
+    if re.findall(r"^  allow_implicit_invocation:[ \t]*(.*)$", policy, re.M) != ["false"]:
+        fail(errors, "teaching requires policy.allow_implicit_invocation: false for Codex")
+
+
 def main() -> int:
     errors: list[str] = []
     readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -66,21 +91,21 @@ def main() -> int:
             fail(errors, f"{rel} has unclosed front matter")
             continue
         metadata = parts[1]
-        name = re.search(r"^name:\s*([^\s#]+)\s*$", metadata, re.M)
-        description = re.search(r"^description:\s*(.*?)\s*$", metadata, re.M)
+        skill_name = field(metadata, "name")
+        description = field(metadata, "description")
         expected = path.parent.name
-        if not name:
+        if not skill_name:
             fail(errors, f"{rel} is missing a valid name field")
-        else:
-            skill_name = name.group(1)
-            if len(skill_name) > 64 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", skill_name):
-                fail(errors, f"{rel} name does not meet Agent Skills naming requirements")
-            if skill_name != expected:
-                fail(errors, f"{rel} name '{skill_name}' does not match directory '{expected}'")
-        if not description or not description.group(1):
+        elif len(skill_name) > 64 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", skill_name):
+            fail(errors, f"{rel} name does not meet Agent Skills naming requirements")
+        elif skill_name != expected:
+            fail(errors, f"{rel} name '{skill_name}' does not match directory '{expected}'")
+        if not description or not any(c.isalpha() for c in description):
             fail(errors, f"{rel} is missing a valid description field")
-        elif len(description.group(1)) > 1024:
+        elif len(description) > 1024:
             fail(errors, f"{rel} description exceeds 1024 characters")
+        if expected == "teaching":
+            check_teaching_policy(path, metadata, errors)
         if re.search(r"^metadata:\s*(?:#.*)?$", metadata, re.M):
             fail(errors, f"{rel} has empty metadata; omit it or provide string key-value fields")
         if rel not in readme_text:
@@ -91,8 +116,11 @@ def main() -> int:
     for path in agents:
         rel = str(path.relative_to(ROOT))
         text = path.read_text(encoding="utf-8")
-        if not text.startswith("# "):
+        if not re.match(r"^# [^\n]*\w", text):
             fail(errors, f"{rel} must start with an H1 heading")
+        introduction = text.partition("\n")[2].lstrip()
+        if not introduction or introduction.startswith(("#", "<", "```", "|")):
+            fail(errors, f"{rel} needs an opening description before its sections")
         if not re.search(r"^##\s+(?:Boundaries|Rules|Recovery and gates)\b", text, re.M):
             fail(errors, f"{rel} is missing a Boundaries/Rules section")
         if rel not in readme_text:
