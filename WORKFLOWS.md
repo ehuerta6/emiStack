@@ -97,38 +97,19 @@ product-grill or grill-me, as appropriate, when meaningful ambiguity remains
 
 ## Empty repo needs minimal AI setup
 
-Use when the project or repository is new and needs only enough AI configuration to start working safely.
+Ask for a plan before installing anything.
 
-Flow:
+> Use ai-config-builder bootstrap. Inspect this repo and my available configuration. Show what to add, reuse, adapt or skip, where each item belongs and which loading checks you can verify.
 
-ai-config-builder bootstrap
-
-Bootstrap should recommend only the minimum useful starting configuration.
-
-Do not use Bootstrap to discover what product should be built.
-
+For an empty repo with Codex and no chosen stack, propose a local `AGENTS.md` with source precedence and a rule to report unverified checks. Reuse a global `verify-change` if available. Skip specialist agents and stack workflows until the first task warrants them. Check instruction loading in a fresh session. Use product discovery separately if the goal is unclear.
 
 ## Existing project adoption
 
-Use when the project already has meaningful product, architecture, or code context.
+Use `ai-config-builder adopt` directly or when bootstrap finds existing configuration. Inspect local and shared configuration first. Preserve local behavior. Present ADD, KEEP EXISTING, REPLACE or SKIP for each item and get explicit approval before replacing anything.
 
-Flow:
+For example, a TypeScript repo may already document `npm test` and have a global `review-pr` skill. Keep both, add a local pointer to the team’s review rules if needed and skip duplicate skill copies. For independent review, verify that a selected Codex agent definition points to an accessible role and the client can use it. A TOML file alone establishes only presence.
 
-ai-config-builder adopt
-
-Classify relevant reusable configuration as:
-
-- ADD
-- KEEP EXISTING
-- REPLACE
-- SKIP
-
-Before changing the project, present the proposed files and classify each as ADD, KEEP EXISTING, REPLACE, or SKIP.
-
-For local Codex setups, first check whether relevant skills are already installed globally (see [Codex shared configuration](README.md#codex-shared-configuration)). Reuse global skills when suitable rather than copying them to every repository. Keep project-specific instructions and stack-specific configuration local when justified.
-
-Project-specific behavior and architecture take priority over reusable defaults.
-
+Follow the [selection checks](skills/ai-config-builder/SKILL.md#bootstrap-and-adopt-checks) and preview [setup operations](setup/README.md) from a checkout. Record which paths resolved, what the client discovered, what ran and what remains unverified. New configuration starts in testing.
 
 ## Project context
 
