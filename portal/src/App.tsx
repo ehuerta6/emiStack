@@ -1265,8 +1265,9 @@ function PlaybooksPage({
           <div>
             <h1>End-to-end recipes.</h1>
             <p>
-              Click any step or rule to inspect its canonical file, or copy a
-              kickoff prompt to run the full loop.
+              Open a step to read its emiStack source. Copied prompts work with a
+              checkout or verified project and global resources. Steps are
+              required unless marked optional.
             </p>
           </div>
           <button className="source-button" onClick={onOpenWorkflows}>
@@ -1338,7 +1339,7 @@ function PlaybooksPage({
                     >
                       <span className="step-kind">{step.kind}</span>
                       <span>{step.label}</span>
-                      {step.optional && <span className="step-opt-tag">opt</span>}
+                      {step.optional && <span className="step-opt-tag">optional</span>}
                     </button>
                     {index < pb.steps.length - 1 && (
                       <ArrowRight size={13} className="step-arrow" aria-hidden="true" />

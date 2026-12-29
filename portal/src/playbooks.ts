@@ -33,7 +33,7 @@ export const playbookCategoryLabels: Record<PlaybookCategory, string> = {
   "learning-career": "Learning & Career",
 };
 
-export const playbooks: Playbook[] = [
+const recipes: Playbook[] = [
   // --- ADVERSARIAL & DEBATE (5) ---
   {
     id: "multi-agent-debate-council",
@@ -197,7 +197,7 @@ export const playbooks: Playbook[] = [
     modelBudget: "Strongest model for grilling, spec review, and PR review; standard model for scoped implementation.",
     decisionGate: "Approved SPEC + green verification evidence + independent PR review ready.",
     kickoffPrompt:
-      "Run the Idea to Shipped Feature runbook: clarify requirements via product-grill or grill-me, write a specification with to-spec, review with agents/spec-reviewer.md, slice via to-issues, implement via implement-issue + verify-change, and finish with agents/pr-reviewer.md + github-flow.",
+      "Run the Idea to Shipped Feature runbook: clarify requirements via grill-me, write a specification with to-spec, review with agents/spec-reviewer.md, slice via to-issues, implement via implement-issue + verify-change, and finish with agents/pr-reviewer.md + github-flow.",
     steps: [
       { label: "project-viability", path: "skills/project-viability/SKILL.md", kind: "skill", optional: true },
       { label: "grill-me", path: "skills/grill-me/SKILL.md", kind: "skill" },
@@ -319,7 +319,7 @@ export const playbooks: Playbook[] = [
     summary:
       "Synchronize docs against verified code, capture only durable approved decisions in existing decision records, clean inflated prose with unslop, and run a retrospective to compound workflow improvements.",
     modelBudget: "Standard model for syncing and unslopping; run catalog validation before finish.",
-    decisionGate: "validate_catalog.py passes + zero unverified claims added to docs.",
+    decisionGate: "Run the target project documentation checks (validate_catalog.py in emiStack) and verify every changed claim.",
     kickoffPrompt:
       "Run the Documentation and Post-PR Review runbook: invoke agents/docs-maintainer.md, capture only durable approved decisions in existing project documentation, clean prose with skills/unslop/SKILL.md, and optionally run skills/retro/SKILL.md.",
     steps: [
@@ -390,3 +390,24 @@ export const playbooks: Playbook[] = [
     rules: ["rules/writing.md"],
   },
 ];
+
+function portablePrompt(recipe: Playbook) {
+  const resources = (optional: boolean) => recipe.steps
+    .filter(step => Boolean(step.optional) === optional)
+    .map(step => step.kind + " " + step.label)
+    .join(", ");
+
+  return [
+    "Follow the target project's instructions. Paths below are relative to an emiStack checkout. In other projects, check project files and client-exposed local or global skills and agents by name. Verify access before use. A Markdown agent file supplies guidance only, and installing skills does not install agents.",
+    "Required: " + resources(false) + ".",
+    "Optional: " + (resources(true) || "none") + ". Skip unavailable optional steps. For alternatives use the applicable option. If a required resource is missing, request its source and pause only affected work. Request an independent reviewer when the runtime cannot provide one.",
+    "Reference rules in emiStack: " + recipe.rules.join(", ") + ".",
+    recipe.kickoffPrompt,
+    recipe.decisionGate,
+  ].join("\n");
+}
+
+export const playbooks = recipes.map(recipe => ({
+  ...recipe,
+  kickoffPrompt: portablePrompt(recipe),
+}));
