@@ -10,6 +10,7 @@ export type PlaybookStep = {
   path?: string;
   kind: "skill" | "agent" | "rule" | "template" | "instruction";
   optional?: boolean;
+  alternative?: boolean;
 };
 
 export type Playbook = {
@@ -66,7 +67,8 @@ const recipes: Playbook[] = [
       "Run the Adversarial Product & Architecture Design runbook using skills/adversarial-design/SKILL.md: ground in existing docs/code, map open decisions by dependency, use adversarial-discovery only for contested decisions, prototype ungrillable forks, draft a specification, and run agents/spec-reviewer.md before requesting approval.",
     steps: [
       { label: "adversarial-design", path: "skills/adversarial-design/SKILL.md", kind: "skill" },
-      { label: "product-grill / grill-me", path: "skills/product-grill/SKILL.md", kind: "skill" },
+      { label: "product-grill", path: "skills/product-grill/SKILL.md", kind: "skill", alternative: true },
+      { label: "grill-me", path: "skills/grill-me/SKILL.md", kind: "skill", alternative: true },
       { label: "adversarial-discovery", path: "skills/adversarial-discovery/SKILL.md", kind: "skill", optional: true },
       { label: "prototype", path: "skills/prototype/SKILL.md", kind: "skill", optional: true },
       { label: "to-spec", path: "skills/to-spec/SKILL.md", kind: "skill" },
@@ -197,10 +199,11 @@ const recipes: Playbook[] = [
     modelBudget: "Strongest model for grilling, spec review, and PR review; standard model for scoped implementation.",
     decisionGate: "Approved SPEC + green verification evidence + independent PR review ready.",
     kickoffPrompt:
-      "Run the Idea to Shipped Feature runbook: clarify requirements via grill-me, write a specification with to-spec, review with agents/spec-reviewer.md, slice via to-issues, implement via implement-issue + verify-change, and finish with agents/pr-reviewer.md + github-flow.",
+      "Run the Idea to Shipped Feature runbook: clarify requirements via product-grill or grill-me, write a specification with to-spec, review with agents/spec-reviewer.md, slice via to-issues, implement via implement-issue + verify-change, and finish with agents/pr-reviewer.md + github-flow.",
     steps: [
       { label: "project-viability", path: "skills/project-viability/SKILL.md", kind: "skill", optional: true },
-      { label: "grill-me", path: "skills/grill-me/SKILL.md", kind: "skill" },
+      { label: "product-grill", path: "skills/product-grill/SKILL.md", kind: "skill", alternative: true },
+      { label: "grill-me", path: "skills/grill-me/SKILL.md", kind: "skill", alternative: true },
       { label: "prototype", path: "skills/prototype/SKILL.md", kind: "skill", optional: true },
       { label: "to-spec", path: "skills/to-spec/SKILL.md", kind: "skill" },
       { label: "spec-reviewer", path: "agents/spec-reviewer.md", kind: "agent" },
@@ -285,8 +288,8 @@ const recipes: Playbook[] = [
     kickoffPrompt:
       "Run the Real-App Verification Harness runbook: use skills/create-verification-skill/SKILL.md to generate a project-local verify-<app> skill (or skills/maintain-verification-skill/SKILL.md if one already exists) and prove at least one real user journey.",
     steps: [
-      { label: "create-verification-skill", path: "skills/create-verification-skill/SKILL.md", kind: "skill" },
-      { label: "maintain-verification-skill", path: "skills/maintain-verification-skill/SKILL.md", kind: "skill", optional: true },
+      { label: "create-verification-skill", path: "skills/create-verification-skill/SKILL.md", kind: "skill", alternative: true },
+      { label: "maintain-verification-skill", path: "skills/maintain-verification-skill/SKILL.md", kind: "skill", alternative: true },
       { label: "verify-change", path: "skills/verify-change/SKILL.md", kind: "skill" },
     ],
     rules: ["rules/definition-of-done.md"],
@@ -362,8 +365,8 @@ const recipes: Playbook[] = [
     kickoffPrompt:
       "Run the Active Learning & Study Loop using project-instructions/TRACE.md (or project-instructions/learning-coach.md for a roadmap): start with a small Try prompt before lecturing, give progressive hints, test transfer, and save durable takeaways with skills/learning-notes/SKILL.md.",
     steps: [
-      { label: "TRACE.md", path: "project-instructions/TRACE.md", kind: "instruction" },
-      { label: "learning-coach", path: "project-instructions/learning-coach.md", kind: "instruction", optional: true },
+      { label: "TRACE.md", path: "project-instructions/TRACE.md", kind: "instruction", alternative: true },
+      { label: "learning-coach", path: "project-instructions/learning-coach.md", kind: "instruction", alternative: true },
       { label: "mentor", path: "agents/mentor.md", kind: "agent", optional: true },
       { label: "learning-notes", path: "skills/learning-notes/SKILL.md", kind: "skill" },
     ],
@@ -393,13 +396,14 @@ const recipes: Playbook[] = [
 
 function portablePrompt(recipe: Playbook) {
   const resources = (optional: boolean) => recipe.steps
-    .filter(step => Boolean(step.optional) === optional)
+    .filter(step => !step.alternative && Boolean(step.optional) === optional)
     .map(step => step.kind + " " + step.label)
     .join(", ");
 
+  const alternatives = recipe.steps.filter(step => step.alternative).map(step => step.label);
   return [
     "Follow the target project's instructions. Paths below are relative to an emiStack checkout. In other projects, check project files and client-exposed local or global skills and agents by name. Verify access before use. A Markdown agent file supplies guidance only, and installing skills does not install agents.",
-    "Required: " + resources(false) + ".",
+    "Required: " + resources(false) + "." + (alternatives.length ? " Also require one applicable option: " + alternatives.join(" or ") + "." : ""),
     "Optional: " + (resources(true) || "none") + ". Skip unavailable optional steps. For alternatives use the applicable option. If a required resource is missing, request its source and pause only affected work. Request an independent reviewer when the runtime cannot provide one.",
     "Reference rules in emiStack: " + recipe.rules.join(", ") + ".",
     recipe.kickoffPrompt,

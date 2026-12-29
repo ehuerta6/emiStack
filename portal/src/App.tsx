@@ -1267,7 +1267,7 @@ function PlaybooksPage({
             <p>
               Open a step to read its emiStack source. Copied prompts work with a
               checkout or verified project and global resources. Steps are
-              required unless marked optional.
+              required unless marked optional. Choose one alternative per recipe.
             </p>
           </div>
           <button className="source-button" onClick={onOpenWorkflows}>
@@ -1339,6 +1339,7 @@ function PlaybooksPage({
                     >
                       <span className="step-kind">{step.kind}</span>
                       <span>{step.label}</span>
+                      {step.alternative && <span className="step-opt-tag">alternative</span>}
                       {step.optional && <span className="step-opt-tag">optional</span>}
                     </button>
                     {index < pb.steps.length - 1 && (
