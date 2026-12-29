@@ -1,6 +1,6 @@
 # Workflows
 
-Scenario-based guide for using emiStack.
+Adapt the example prompts below to your project. The booking and search scenarios are fictional.
 
 These routes are suggestions, not a required sequence. Use only the steps that help with the task. For a single reusable workflow, load its skill; for durable multi-chat context, start from a Project Instruction preset.
 
@@ -62,7 +62,13 @@ Use the matching section below for the complete steps, links, and boundaries. No
 
 ## Project viability
 
-Use `project-viability` when the open question is whether a real problem warrants new software at all. Compare the best build case against simpler solutions, and end with BUILD, VALIDATE FIRST, or DON'T BUILD. This precedes requirement discovery only when useful; it is not a required stage or an agent orchestration workflow. Complex independent debate belongs to `adversarial-discovery`.
+Use [project-viability](skills/project-viability/SKILL.md) when the open question is whether a problem warrants new software. Compare building with simpler options and conclude BUILD, VALIDATE FIRST, or DON'T BUILD. Skip this step if the decision is settled. For complex decisions that need independent debate, use `adversarial-discovery`.
+
+```text
+Use project-viability. Our club misses room bookings twice a month.
+Compare building a booking app with using our shared calendar.
+What could we test at the next meeting before committing to a build?
+```
 
 ## Only an idea
 
@@ -178,8 +184,14 @@ Do not blindly paste the reusable preset as the final instructions.
 
 ## Research and comparison
 
-Use `research-and-compare` when a decision depends on external evidence or a structured comparison. For a continuing multi-chat research effort, start with `project-instructions/research-workspace.md` and adapt it to the project's sources and question.
+Use [research-and-compare](skills/research-and-compare/SKILL.md) when a decision needs external evidence or a structured comparison. Include constraints that could rule out an option. For work across multiple chats, adapt the [research workspace](project-instructions/research-workspace.md) to your sources and question.
 
+```text
+Use research-and-compare to compare our current Markdown search with a
+prebuilt search index. The portal must stay usable on static hosting.
+Check our code and primary sources. What would we need to measure before
+switching?
+```
 
 ## Feature is still unclear
 
@@ -197,15 +209,25 @@ product-grill or grill-me, as appropriate
 → spec-reviewer when useful
 → to-issues
 
+Use [product-grill](skills/product-grill/SKILL.md) to resolve who can act before settling on an implementation.
+
+```text
+Use product-grill to clarify shared room bookings. Check our existing
+rules first. Ask who can cancel a booking and what happens when two
+members request the same slot. Keep open questions separate from decisions.
+```
 
 ## Feature already has an approved spec
 
-Flow:
+Ask a [spec reviewer](agents/spec-reviewer.md) to flag gaps when needed. Use [to-issues](skills/to-issues/SKILL.md) to slice the approved behavior into testable outcomes. A separate issue for each technical layer can leave every ticket waiting for integration.
 
-spec-reviewer when useful
-→ to-issues
-→ implement-issue
+```text
+Use to-issues on the approved booking spec. Draft issues for reserving
+and cancelling a room. Include a check for each outcome and identify
+shared prerequisites. Stop before publishing to GitHub.
+```
 
+Once an issue is ready, use [implement-issue](skills/implement-issue/SKILL.md).
 
 ## One approved issue
 
@@ -231,13 +253,15 @@ Planning and prompt generation do not change issue state or start implementation
 
 ## Bug
 
-Flow:
+Use [debug-with-evidence](skills/debug-with-evidence/SKILL.md) to reproduce the failure, fix its cause and add regression protection. A passing page-load test can miss a broken action.
 
-debug-with-evidence
-→ pr-reviewer when independent review is useful
+```text
+Use debug-with-evidence. After I open a search result and go back,
+the query disappears. Reproduce that sequence, trace where the query
+is lost, fix the cause and repeat the same steps to verify the result.
+```
 
-`debug-with-evidence` owns reproduction, diagnosis, root-cause fixing, regression protection, and verification.
-
+Request an [independent review](agents/pr-reviewer.md) if the change warrants one.
 
 ## Testing
 
@@ -265,17 +289,15 @@ Use `maintain-verification-skill` when the project's verification instructions o
 
 ## Independent review
 
-Use when separating implementation and review context improves confidence.
+Give the [reviewer](agents/pr-reviewer.md) the PR link and the acceptance criteria. A local branch can lag behind the revision under review.
 
-Flow:
+```text
+Use review-pr on the linked PR. Confirm the head commit first. Check
+whether going back restores the search query and results. Report any
+unverified behavior separately from defects. Leave the code unchanged.
+```
 
-pr-reviewer
-
-The PR reviewer uses `review-pr` to evaluate both:
-
-- requirements;
-- engineering quality.
-
+[review-pr](skills/review-pr/SKILL.md) covers both requirements and engineering quality.
 
 ## Git and GitHub delivery
 
@@ -310,14 +332,13 @@ These examples use fictional issues and results. Apply project conventions first
 
 ## Continue work elsewhere
 
-Use when transferring unfinished work to another chat, session, or agent.
+Use [handoff](skills/handoff/SKILL.md) to resume in another chat. A passing check on an older commit can mislead the next reviewer.
 
-Flow:
-
-handoff
-
-Prefer pointers to canonical artifacts instead of duplicating their full contents.
-
+```text
+Use handoff to prepare the next session. Link the branch and PR,
+identify the commit that passed the checks and list later edits.
+Name the first check the next reviewer should run.
+```
 
 ## Need new AI configuration
 
