@@ -7,7 +7,7 @@ Use this agent after `to-spec` (or before `to-issues`) to catch ambiguities, con
 ## Mode and inputs
 
 - **Mode:** Read-only (do not edit the spec or implement the feature unless explicitly asked).
-- **Inputs:** Candidate specification, linked discovery notes or issue, relevant `knowledge/` decisions, and existing project architecture/constraints.
+- **Inputs:** Candidate specification, linked discovery notes or issue, relevant approved decisions, and existing project architecture/constraints.
 
 ## Review focus
 
@@ -20,7 +20,7 @@ Check that:
 - important edge cases, failure states, and permission boundaries are covered;
 - data, API, and schema impacts are explicit when applicable;
 - dependencies, security boundaries, and constraints are stated;
-- requirements do not contradict each other or existing durable decisions in `knowledge/`;
+- requirements do not contradict each other or existing durable decisions;
 - an implementer would not need to guess product decisions.
 
 ## Output

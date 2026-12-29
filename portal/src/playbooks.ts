@@ -179,10 +179,9 @@ export const playbooks: Playbook[] = [
     modelBudget: "Standard workers for multi-channel retrieval; strong model for conflict arbitration.",
     decisionGate: "Every claim timestamped with cut-off date; unresolved equal-authority conflicts flagged OPEN CONFLICT.",
     kickoffPrompt:
-      "Run the Volatile Info & Freshness Arbitration runbook using skills/research-and-compare/SKILL.md: search official docs, changelogs/releases, and recent technical analyses in parallel; arbitrate conflicts by publication date and primary-source authority (never average or guess — flag ties as OPEN CONFLICT); and record durable findings via skills/project-knowledge/SKILL.md if approved.",
+      "Run the Volatile Info & Freshness Arbitration runbook using skills/research-and-compare/SKILL.md: search official docs, changelogs/releases, and recent technical analyses in parallel; arbitrate conflicts by publication date and primary-source authority (never average or guess — flag ties as OPEN CONFLICT); and record durable findings in existing project documentation if approved.",
     steps: [
       { label: "research-and-compare", path: "skills/research-and-compare/SKILL.md", kind: "skill" },
-      { label: "project-knowledge", path: "skills/project-knowledge/SKILL.md", kind: "skill", optional: true },
     ],
     rules: ["rules/context.md", "rules/writing.md"],
   },
@@ -315,17 +314,16 @@ export const playbooks: Playbook[] = [
   {
     id: "docs-knowledge-sync",
     category: "audit-ops",
-    title: "Docs, Knowledge & Post-PR Compounding",
+    title: "Documentation and Post-PR Review",
     signal: "Post-PR cleanup, stale README, catalog drift, or capturing durable lessons",
     summary:
-      "Synchronize docs against verified code, capture only durable approved decisions in knowledge/, clean inflated prose with unslop, and run a retrospective to compound workflow improvements.",
+      "Synchronize docs against verified code, capture only durable approved decisions in existing decision records, clean inflated prose with unslop, and run a retrospective to compound workflow improvements.",
     modelBudget: "Standard model for syncing and unslopping; run catalog validation before finish.",
-    decisionGate: "validate_catalog.py passes + zero unverified claims added to docs or knowledge/.",
+    decisionGate: "validate_catalog.py passes + zero unverified claims added to docs.",
     kickoffPrompt:
-      "Run the Docs, Knowledge & Post-PR Compounding runbook: invoke agents/docs-maintainer.md, capture only durable approved decisions via skills/project-knowledge/SKILL.md, clean prose with skills/unslop/SKILL.md, and optionally run skills/retro/SKILL.md.",
+      "Run the Documentation and Post-PR Review runbook: invoke agents/docs-maintainer.md, capture only durable approved decisions in existing project documentation, clean prose with skills/unslop/SKILL.md, and optionally run skills/retro/SKILL.md.",
     steps: [
       { label: "docs-maintainer", path: "agents/docs-maintainer.md", kind: "agent" },
-      { label: "project-knowledge", path: "skills/project-knowledge/SKILL.md", kind: "skill", optional: true },
       { label: "unslop", path: "skills/unslop/SKILL.md", kind: "skill" },
       { label: "writing-for-agents", path: "skills/writing-for-agents/SKILL.md", kind: "skill", optional: true },
       { label: "retro", path: "skills/retro/SKILL.md", kind: "skill", optional: true },

@@ -35,7 +35,7 @@ Read:
 - relevant project instructions;
 - surrounding implementation where needed.
 
-When repository knowledge is relevant to the diff, inspect only the related notes and load `project-knowledge` when available. Check that notes distinguish approved intent from current behavior. Suggest an on-demand Knowledge Review if the diff reveals material possible staleness or contradiction; do not start a full review unless requested.
+Check relevant project decisions against the diff. Distinguish approved intent from verified behavior and flag material contradictions.
 
 Review the whole change, not isolated snippets.
 

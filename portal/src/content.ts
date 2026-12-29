@@ -26,7 +26,7 @@ const markdownFiles = import.meta.glob<string>(
 );
 
 const guidesModule = import.meta.glob<RawModule>(
-  ["../../README.md", "../../WORKFLOWS.md", "../../AGENTS.md", "../../knowledge/README.md"],
+  ["../../README.md", "../../WORKFLOWS.md", "../../AGENTS.md"],
   { query: "?raw" },
 );
 
@@ -158,8 +158,7 @@ export async function loadMarkdown(item: CatalogItem) {
 export type GuidePath =
   | "README.md"
   | "WORKFLOWS.md"
-  | "AGENTS.md"
-  | "knowledge/README.md";
+  | "AGENTS.md";
 
 export async function loadGuide(path: GuidePath) {
   const file = guidesModule[`../../${path}`];
