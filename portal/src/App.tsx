@@ -2,6 +2,7 @@ import {
   Children,
   isValidElement,
   lazy,
+  memo,
   Suspense,
   useEffect,
   useMemo,
@@ -110,7 +111,8 @@ function githubUrl(path: string) {
   return `${repository}/blob/main/${path}`;
 }
 
-function Markdown({
+// Keep the focused section mounted while the active outline link changes.
+const Markdown = memo(function Markdown({
   content,
   path,
   onOpen,
@@ -141,7 +143,7 @@ function Markdown({
               </h1>
             ),
             h2: ({ children, ...props }) => (
-              <h2 id={slugify(nodeText(children))} {...props}>
+              <h2 tabIndex={-1} id={slugify(nodeText(children))} {...props}>
                 {children}
               </h2>
             ),
@@ -222,7 +224,7 @@ function Markdown({
               );
             },
             table: ({ children }) => (
-              <div className="table-scroll">
+              <div className="table-scroll" tabIndex={0}>
                 <table>{children}</table>
               </div>
             ),
@@ -258,7 +260,7 @@ function Markdown({
       </Suspense>
     </div>
   );
-}
+});
 
 function MarkdownDocument({
   content,
@@ -333,7 +335,11 @@ function MarkdownDocument({
             setActiveHeading(heading.id);
             if (window.location.hash !== `#${heading.id}`)
               window.history.pushState(null, "", `#${heading.id}`);
-            document.getElementById(heading.id)?.scrollIntoView({
+            const section = document.getElementById(heading.id);
+            const drawer = event.currentTarget.closest("details");
+            if (drawer) drawer.open = false;
+            section?.focus({ preventScroll: true });
+            section?.scrollIntoView({
               behavior: "instant",
               block: "start",
             });
@@ -347,6 +353,14 @@ function MarkdownDocument({
 
   return (
     <div className="document-layout">
+      {headings.length > 0 && (
+        <details className="document-toc-mobile">
+          <summary>
+            On this page <span>{headings.length} sections</span>
+          </summary>
+          {links}
+        </details>
+      )}
       <article className="document-article" ref={articleRef}>
         <Markdown
           content={content}
@@ -358,18 +372,10 @@ function MarkdownDocument({
         />
       </article>
       {headings.length > 0 && (
-        <>
-          <aside className="document-toc" aria-label="On this page">
-            <p>On this page</p>
-            {links}
-          </aside>
-          <details className="document-toc-mobile">
-            <summary>
-              On this page <span>{headings.length} sections</span>
-            </summary>
-            {links}
-          </details>
-        </>
+        <aside className="document-toc" aria-label="On this page">
+          <p>On this page</p>
+          {links}
+        </aside>
       )}
     </div>
   );
@@ -395,6 +401,12 @@ function App() {
   const mobileSidebar = useRef<HTMLElement>(null);
   const mainContent = useRef<HTMLElement>(null);
   const pendingGuideAnchor = useRef("");
+
+  function focusPage() {
+    requestAnimationFrame(() => {
+      mainContent.current?.focus({ preventScroll: true });
+    });
+  }
 
   const currentCatalogView = categories.includes(view as CategoryId);
   const filtered = useMemo(() => {
@@ -619,19 +631,13 @@ function App() {
     if (next !== "search") setQuery("");
     setCopyMessage("");
     setMobileNavOpen(false);
-    if (mobileNavOpen) mobileMenuButton.current?.focus();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    focusPage();
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function focusGlobalSearch() {
     navigate("search");
-    window.setTimeout(
-      () =>
-        document
-          .querySelector<HTMLInputElement>("#catalog-search")
-          ?.focus(),
-      0,
-    );
+    requestAnimationFrame(() => document.getElementById("catalog-search")?.focus());
   }
 
   function openGuide(path: GuidePath, hash: string) {
@@ -663,8 +669,8 @@ function App() {
     setContentError("");
     setCopyMessage("");
     setMobileNavOpen(false);
-    if (mobileNavOpen) mobileMenuButton.current?.focus();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    focusPage();
+    window.scrollTo({ top: 0, behavior: "instant" });
     try {
       const [content] = await Promise.all([loadMarkdown(item), loadReader()]);
       if (selectionRequest.current !== requestId) return;
@@ -852,7 +858,7 @@ function App() {
         />
       )}
 
-      <main ref={mainContent} id="main-content" className="main-content">
+      <main ref={mainContent} tabIndex={-1} id="main-content" className="main-content">
         <div className="topbar">
           <div className="breadcrumbs">
             <span>emiStack</span>
@@ -934,7 +940,10 @@ function App() {
             contentError={contentError}
             onOpen={openItem}
             onOpenGuide={openGuide}
-            onBack={() => setSelected(null)}
+            onBack={() => {
+              setSelected(null);
+              focusPage();
+            }}
             onCopy={copyMarkdown}
             onCopyCli={copyInstallCommand}
             copyMessage={copyMessage}
@@ -1024,30 +1033,23 @@ function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
   return (
     <div className="page-wrap overview-page">
       <section className="overview-intro">
-        <p className="eyebrow">EMISTACK / CANONICAL CONFIGURATION</p>
-        <h1>A field guide to reusable engineering.</h1>
+        <h1>AI workflows for software projects</h1>
         <p className="intro-description">
-          Browse focused workflows, interactive playbooks, and reusable
-          artifacts. Each project adopts only what fits its needs.
+          emiStack brings together skills, agents, and rules for coding with AI.
+          Pick a playbook for your task or build a bundle of skills to install.
         </p>
         <div className="hero-actions">
           <button
             className="primary-button"
             onClick={() => onNavigate("playbooks")}
           >
-            Explore Playbooks <Route size={16} />
+            Explore playbooks <Route size={16} />
           </button>
           <button
             className="text-button"
             onClick={() => onNavigate("bundle")}
           >
-            Build CLI bundle <PackagePlus size={15} />
-          </button>
-          <button
-            className="text-button"
-            onClick={() => onNavigate("skills")}
-          >
-            Browse catalog <ArrowRight size={15} />
+            Build a skill bundle <PackagePlus size={15} />
           </button>
         </div>
       </section>
@@ -1055,8 +1057,7 @@ function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
       <section className="overview-section">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">THE CATALOG</p>
-            <h2>Find the right kind of guidance.</h2>
+            <h2>Browse the catalog</h2>
           </div>
         </div>
         <div className="category-list">
@@ -1076,25 +1077,6 @@ function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
             </button>
           ))}
         </div>
-      </section>
-
-      <section className="guide-links" aria-label="Repository guides">
-        <button className="guide-link" onClick={() => onNavigate("playbooks")}>
-          <Route size={18} aria-hidden="true" />
-          <span>
-            <strong>Workflow Playbooks</strong>
-            <small>Interactive end-to-end recipes combining skills, agents, and rules</small>
-          </span>
-          <ArrowRight size={16} aria-hidden="true" />
-        </button>
-        <button className="guide-link" onClick={() => onNavigate("bundle")}>
-          <PackagePlus size={18} aria-hidden="true" />
-          <span>
-            <strong>CLI Bundle Builder</strong>
-            <small>Pick a profile or skills and copy the npx skills install command</small>
-          </span>
-          <ArrowRight size={16} aria-hidden="true" />
-        </button>
       </section>
     </div>
   );
@@ -1145,6 +1127,7 @@ function GlobalSearchPage({
         </div>
         <div className="filter-pills" role="group" aria-label="Filter by category">
           <button
+            aria-pressed={categoryFilter === "all"}
             className={`filter-pill ${categoryFilter === "all" ? "filter-pill-active" : ""}`}
             onClick={() => onCategoryFilter("all")}
           >
@@ -1153,6 +1136,7 @@ function GlobalSearchPage({
           {categories.map((cat) => (
             <button
               key={cat}
+              aria-pressed={categoryFilter === cat}
               className={`filter-pill ${categoryFilter === cat ? "filter-pill-active" : ""}`}
               onClick={() => onCategoryFilter(cat)}
             >
@@ -1259,10 +1243,9 @@ function PlaybooksPage({
   return (
     <div className="page-wrap catalog-page">
       <div className="catalog-header">
-        <div className="eyebrow">WORKFLOW PLAYBOOKS & RUNBOOKS / ISSUE #115</div>
-        <div className="catalog-title-row">
+        <div className="catalog-title-row playbook-title">
           <div>
-            <h1>End-to-end recipes.</h1>
+            <h1>Playbooks</h1>
             <p>
               Open a step to read its emiStack source. Copied prompts work with a
               checkout or verified project and global resources. Steps are
@@ -1270,7 +1253,7 @@ function PlaybooksPage({
             </p>
           </div>
           <button className="source-button" onClick={onOpenWorkflows}>
-            <Workflow size={15} /> Full WORKFLOWS.md
+            <Workflow size={15} /> Workflows guide
           </button>
         </div>
         <div className="search-field" role="search">
@@ -1278,7 +1261,7 @@ function PlaybooksPage({
           <input
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
-            placeholder="Filter runbooks (e.g., debate, roast, research, security, bug, resume)..."
+            placeholder="Find a task, skill, or agent"
             aria-label="Filter playbooks"
           />
           {filter && (
@@ -1289,6 +1272,7 @@ function PlaybooksPage({
         </div>
         <div className="filter-pills" role="group" aria-label="Filter runbooks by category">
           <button
+            aria-pressed={categoryFilter === "all"}
             className={`filter-pill ${categoryFilter === "all" ? "filter-pill-active" : ""}`}
             onClick={() => setCategoryFilter("all")}
           >
@@ -1297,6 +1281,7 @@ function PlaybooksPage({
           {categoryList.map((cat) => (
             <button
               key={cat}
+              aria-pressed={categoryFilter === cat}
               className={`filter-pill ${categoryFilter === cat ? "filter-pill-active" : ""}`}
               onClick={() => setCategoryFilter(cat)}
             >
@@ -1312,9 +1297,12 @@ function PlaybooksPage({
             <section className="playbook-card" key={pb.id}>
               <div className="playbook-header">
                 <div className="playbook-header-top">
-                  <span className="playbook-signal">
-                    {playbookCategoryLabels[pb.category]} · {pb.signal}
-                  </span>
+                  <div>
+                    <h2>{pb.title}</h2>
+                    <span className="playbook-signal">
+                      {playbookCategoryLabels[pb.category]} · {pb.signal}
+                    </span>
+                  </div>
                   <button
                     className="copy-button"
                     onClick={() => copyKickoff(pb.id, pb.kickoffPrompt)}
@@ -1324,7 +1312,6 @@ function PlaybooksPage({
                     {copiedId === pb.id ? "Kickoff copied" : "Copy kickoff prompt"}
                   </button>
                 </div>
-                <h2>{pb.title}</h2>
                 <p>{pb.summary}</p>
               </div>
               <div className="playbook-steps" aria-label={`${pb.title} steps`}>
@@ -1350,7 +1337,8 @@ function PlaybooksPage({
               <div className="playbook-gate">
                 <strong>Decision gate:</strong> {pb.decisionGate}
               </div>
-              <div className="playbook-meta">
+              <details className="playbook-meta">
+                <summary>Rules and model budget</summary>
                 <div className="playbook-rules">
                   <span>Rules:</span>
                   {pb.rules.map((rulePath) => (
@@ -1366,7 +1354,7 @@ function PlaybooksPage({
                 <p className="playbook-budget">
                   <strong>Model budget:</strong> {pb.modelBudget}
                 </p>
-              </div>
+              </details>
             </section>
           ))}
         </div>
@@ -1591,7 +1579,7 @@ function CatalogPage({
             </span>
           </div>
           <h1>{selected.title}</h1>
-          <p>{selected.description}</p>
+          {selected.skillSlug && <p>{selected.description}</p>}
           <div className="reading-actions">
             <button className="copy-button" onClick={() => onCopy(selected)}>
               <Copy size={15} /> Copy Markdown
@@ -1752,17 +1740,8 @@ function WorkflowPage({
 }) {
   return (
     <div className="page-wrap workflow-page">
-      <div className="eyebrow">
-        <span className="eyebrow-line" /> SCENARIO-BASED GUIDE
-      </div>
       <div className="workflow-heading">
-        <div>
-          <h1>Find your route.</h1>
-          <p>
-            Start with the task in front of you. The workflows are suggestions,
-            not required stages.
-          </p>
-        </div>
+        <h1>Workflows guide</h1>
         <a
           className="source-button"
           href={githubUrl("WORKFLOWS.md")}
