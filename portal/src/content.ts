@@ -14,7 +14,12 @@ export type CatalogItem = {
 
 type RawModule = { default: string };
 
-const markdownFiles = import.meta.glob<string>(
+type CatalogModule = Pick<CatalogItem, "title" | "description"> & {
+  load: () => Promise<string>;
+};
+
+// Vite generates searchable summaries without including full documents on startup.
+const markdownFiles = import.meta.glob<CatalogModule>(
   [
     "../../skills/*/SKILL.md",
     "../../agents/*.md",
@@ -22,7 +27,7 @@ const markdownFiles = import.meta.glob<string>(
     "../../templates/*.md",
     "../../project-instructions/*.md",
   ],
-  { query: "?raw", import: "default", eager: true },
+  { query: "?summary", import: "default", eager: true },
 );
 
 const guidesModule = import.meta.glob<RawModule>(
@@ -36,74 +41,6 @@ const categoryTitles: Record<CategoryId, string> = {
   rules: "Rules",
   templates: "Templates",
   "project-instructions": "Project Instructions",
-};
-
-function frontMatter(content: string) {
-  const match = content.match(/^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/);
-  if (!match) return { metadata: "", body: content };
-  return { metadata: match[1], body: match[2] };
-}
-
-function metadataValue(metadata: string, key: string) {
-  return (
-    metadata
-      .match(new RegExp(`^${key}:\\s*(.*)$`, "m"))?.[1]
-      ?.trim()
-      .replace(/^['"]|['"]$/g, "") ?? ""
-  );
-}
-
-function openingDescription(body: string) {
-  const introduction = body
-    .split(/\r?\n\s*\r?\n/)
-    .map((block) =>
-      block
-        .replace(/^#{1,6}\s+.*$/gm, "")
-        .replace(/\s+/g, " ")
-        .trim(),
-    )
-    .find(
-      (block) =>
-        block &&
-        !block.startsWith("```") &&
-        !block.startsWith("|") &&
-        !block.startsWith("<"),
-    );
-  if (!introduction) return "";
-  return introduction.length > 150
-    ? `${introduction.slice(0, 147).trimEnd()}…`
-    : introduction;
-}
-
-function titleFrom(content: string, path: string) {
-  const body = frontMatter(content).body;
-  const heading = body.match(/^#\s+(.+)$/m)?.[1]?.trim();
-  if (heading) return heading.replace(/^Spec:\s*/i, "");
-  return (
-    path.split("/").at(-1)?.replace(/\.md$/i, "").replace(/[-_]/g, " ") ?? path
-  );
-}
-
-function titleFromPath(category: CategoryId, path: string) {
-  const pieces = path.split("/");
-  const name =
-    category === "skills"
-      ? pieces.at(-2)
-      : pieces.at(-1)?.replace(/\.md$/i, "");
-  const title =
-    name
-      ?.replace(/[-_]/g, " ")
-      .toLowerCase()
-      .replace(/\b\w/g, (letter) => letter.toUpperCase()) ?? path;
-  return title.replace(/\bAi\b/g, "AI").replace(/\bPr\b/g, "PR");
-}
-
-const categoryDescriptions: Record<CategoryId, string> = {
-  skills: "A reusable workflow for AI-assisted engineering.",
-  agents: "A focused role for specialized work.",
-  rules: "Stable guidance for how work gets done.",
-  templates: "A starting point for a recurring artifact.",
-  "project-instructions": "A preset for long-running workspace context.",
 };
 
 function categoryAndPath(
@@ -123,8 +60,7 @@ function categoryAndPath(
 }
 
 export const catalog: CatalogItem[] = Object.entries(markdownFiles)
-  .flatMap((key) => {
-    const [fileKey, content] = key;
+  .flatMap(([fileKey, { title, description }]) => {
     const canonical = categoryAndPath(fileKey);
     if (!canonical) return [];
     const id = canonical.path.replace(/\.md$/i, "");
@@ -132,27 +68,14 @@ export const catalog: CatalogItem[] = Object.entries(markdownFiles)
       canonical.category === "skills"
         ? canonical.path.split("/")[1]
         : undefined;
-    const pathItem: CatalogItem = {
-      id,
-      category: canonical.category,
-      title: titleFromPath(canonical.category, canonical.path),
-      description: categoryDescriptions[canonical.category],
-      path: canonical.path,
-      skillSlug,
-    };
-    return [
-      {
-        ...pathItem,
-        ...describeMarkdown(content, pathItem),
-      },
-    ];
+    return [{ id, ...canonical, title, description, skillSlug }];
   })
   .sort((a, b) => a.title.localeCompare(b.title));
 
 export async function loadMarkdown(item: CatalogItem) {
   const content = markdownFiles[`../../${item.path}`];
   if (!content) throw new Error(`Could not load canonical file: ${item.path}`);
-  return content;
+  return content.load();
 }
 
 export type GuidePath =
@@ -164,20 +87,6 @@ export async function loadGuide(path: GuidePath) {
   const file = guidesModule[`../../${path}`];
   if (!file) throw new Error(`Could not load canonical file: ${path}`);
   return (await file()).default;
-}
-
-export function describeMarkdown(content: string, item: CatalogItem) {
-  const { metadata, body } = frontMatter(content);
-  const title =
-    item.category === "skills"
-      ? titleFromPath(item.category, item.path)
-      : titleFrom(body, item.path);
-  const description =
-    metadataValue(metadata, "description") ||
-    body.match(/^>\s*(.+)$/m)?.[1]?.trim() ||
-    openingDescription(body) ||
-    item.description;
-  return { title, description };
 }
 
 export const categoryCounts = Object.fromEntries(
