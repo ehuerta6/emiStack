@@ -1,19 +1,21 @@
 import { useEffect, useRef } from "react";
 
-type Ripple = {
-  x: number;
-  y: number;
-  start: number;
-  strength: number;
-};
-
 type WaterHorizonProps = {
   variant?: "hero" | "subtle";
   className?: string;
 };
 
-const MAX_RIPPLES = 9;
-const RIPPLE_LIFE = 2.1;
+// Standard 2x4 Braille cell dot coordinates (col 0..1, row 0..3)
+const BRAILLE_DOTS = [
+  [0, 0],
+  [0, 1],
+  [0, 2],
+  [0, 3],
+  [1, 0],
+  [1, 1],
+  [1, 2],
+  [1, 3],
+] as const;
 
 export default function WaterHorizon({
   variant = "hero",
@@ -30,14 +32,152 @@ export default function WaterHorizon({
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let visible = true;
     let frame = 0;
-    let lastDraw = 0;
-    let lastMoveSpawn = 0;
-    let pointerX = -1;
-    let ripples: Ripple[] = [];
+    let lastTime = 0;
+    let simAccum = 0;
 
-    const lineCount = variant === "hero" ? 30 : 12;
+    const isHero = variant === "hero";
+    const cellW = isHero ? 12 : 14;
+    const cellH = isHero ? 18 : 18;
+    const dotStepX = isHero ? 4.2 : 4.6;
+    const dotStepY = isHero ? 3.9 : 4.0;
 
-    function draw(time: number) {
+    // 2D shallow-water heightfield simulation (isotropic wave equation).
+    // Grid matches Braille columns horizontally and 2x rows vertically for
+    // smooth circular "bloop" ripples and fluid finger-drag Kelvin wakes.
+    let simW = 0;
+    let simH = 0;
+    let prevField = new Float32Array(0);
+    let currField = new Float32Array(0);
+    let nextField = new Float32Array(0);
+
+    const pointer = {
+      inside: false,
+      x: 0,
+      y: 0,
+      hasLast: false,
+    };
+
+    function ensureSimGrid(cols: number, rows: number) {
+      const targetW = Math.max(16, cols + 2);
+      const targetH = Math.max(10, rows * 2 + 2);
+      if (targetW === simW && targetH === simH) return;
+      simW = targetW;
+      simH = targetH;
+      const len = simW * simH;
+      prevField = new Float32Array(len);
+      currField = new Float32Array(len);
+      nextField = new Float32Array(len);
+    }
+
+    // Stamp a smooth Gaussian impulse (negative = finger dipping into water,
+    // which naturally rebounds upward into a "bloop" and radiates outward).
+    function disturbAt(px: number, py: number, strength: number, radiusCells: number) {
+      if (reduced.matches || !visible || simW === 0 || simH === 0) return;
+      const width = canvas!.clientWidth;
+      const height = canvas!.clientHeight;
+      if (width === 0 || height === 0) return;
+
+      const gx = (px / width) * (simW - 2) + 1;
+      const gy = (py / height) * (simH - 2) + 1;
+      const rCeil = Math.ceil(radiusCells * 2.2);
+      const minX = Math.max(1, Math.floor(gx - rCeil));
+      const maxX = Math.min(simW - 2, Math.ceil(gx + rCeil));
+      const minY = Math.max(1, Math.floor(gy - rCeil));
+      const maxY = Math.min(simH - 2, Math.ceil(gy + rCeil));
+      const invTwoSigma2 = 1 / (2 * radiusCells * radiusCells);
+
+      for (let y = minY; y <= maxY; y++) {
+        const dy = y - gy;
+        const rowOff = y * simW;
+        for (let x = minX; x <= maxX; x++) {
+          const dx = x - gx;
+          // Slight perspective foreshortening so rings read as flat water surface
+          const d2 = dx * dx + dy * dy * 1.35;
+          const weight = Math.exp(-d2 * invTwoSigma2);
+          if (weight > 0.01) {
+            const idx = rowOff + x;
+            // Softly clamp so rapid drags never blow out the surface
+            currField[idx] = Math.max(
+              -2.2,
+              Math.min(2.2, currField[idx] + strength * weight)
+            );
+          }
+        }
+      }
+    }
+
+    function stepSimulation() {
+      if (simW < 3 || simH < 3) return;
+      // Isotropic 8-neighbor Laplacian + gentle damping (unconditionally stable)
+      const c2 = 0.34;
+      const damping = 0.964;
+
+      for (let y = 1; y < simH - 1; y++) {
+        const row = y * simW;
+        const up = row - simW;
+        const dn = row + simW;
+        for (let x = 1; x < simW - 1; x++) {
+          const i = row + x;
+          const center = currField[i];
+          const lap =
+            (currField[i - 1] +
+              currField[i + 1] +
+              currField[up + x] +
+              currField[dn + x]) *
+              0.2 +
+            (currField[up + x - 1] +
+              currField[up + x + 1] +
+              currField[dn + x - 1] +
+              currField[dn + x + 1]) *
+              0.05 -
+            center;
+
+          const val = (2 * center - prevField[i] + c2 * lap) * damping;
+          nextField[i] = Math.abs(val) < 0.0005 ? 0 : val;
+        }
+      }
+
+      // Absorbing edges so wakes glide off cleanly instead of bouncing back
+      for (let x = 0; x < simW; x++) {
+        nextField[x] = 0;
+        nextField[(simH - 1) * simW + x] = 0;
+      }
+      for (let y = 0; y < simH; y++) {
+        nextField[y * simW] = 0;
+        nextField[y * simW + (simW - 1)] = 0;
+      }
+
+      const tmp = prevField;
+      prevField = currField;
+      currField = nextField;
+      nextField = tmp;
+    }
+
+    // Bilinear sample of heightfield + horizontal slope for natural dot parting
+    function sampleField(nx: number, ny: number): [number, number] {
+      if (simW < 3 || simH < 3) return [0, 0];
+      const fx = Math.max(1, Math.min(simW - 2.001, nx * (simW - 2) + 1));
+      const fy = Math.max(1, Math.min(simH - 2.001, ny * (simH - 2) + 1));
+      const x0 = Math.floor(fx);
+      const y0 = Math.floor(fy);
+      const tx = fx - x0;
+      const ty = fy - y0;
+
+      const row0 = y0 * simW;
+      const row1 = (y0 + 1) * simW;
+      const h00 = currField[row0 + x0];
+      const h10 = currField[row0 + x0 + 1];
+      const h01 = currField[row1 + x0];
+      const h11 = currField[row1 + x0 + 1];
+
+      const h0 = h00 + (h10 - h00) * tx;
+      const h1 = h01 + (h11 - h01) * tx;
+      const h = h0 + (h1 - h0) * ty;
+      const slopeX = (h10 - h00) * (1 - ty) + (h11 - h01) * ty;
+      return [h, slopeX];
+    }
+
+    function draw(time: number, isReduced: boolean) {
       if (!canvas || !ctx) return;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
@@ -52,71 +192,101 @@ export default function WaterHorizon({
         ctx.setTransform(scale, 0, 0, scale, 0, 0);
       }
 
+      const cols = Math.ceil(width / cellW);
+      const rows = Math.ceil(height / cellH);
+      ensureSimGrid(cols, rows);
+
       ctx.clearRect(0, 0, width, height);
 
-      // Prune expired ripples
-      ripples = ripples.filter((r) => time - r.start < RIPPLE_LIFE);
+      const styles = getComputedStyle(canvas);
+      const peakColor =
+        styles.getPropertyValue("--water-dot-peak").trim() || "#f7f7f2";
+      const crestColor =
+        styles.getPropertyValue("--water-dot").trim() || "#c9d6df";
+      const troughColor =
+        styles.getPropertyValue("--water-dot-muted").trim() || "#4e5d6c";
 
-      // Horizontal caustic gradient that shifts subtly toward pointer or ambient drift
-      const focusNorm =
-        pointerX >= 0
-          ? Math.max(0.18, Math.min(0.82, pointerX / width))
-          : 0.48 + 0.1 * Math.sin(time * 0.55);
+      const baseAlpha = isHero ? 1 : 0.65;
 
-      const light = ctx.createLinearGradient(0, 0, width, 0);
-      light.addColorStop(0, "rgba(28, 72, 108, 0.45)");
-      light.addColorStop(
-        Math.max(0.05, focusNorm - 0.22),
-        "rgba(56, 152, 184, 0.72)",
-      );
-      light.addColorStop(focusNorm, "rgba(182, 244, 255, 0.96)");
-      light.addColorStop(
-        Math.min(0.95, focusNorm + 0.18),
-        "rgba(82, 196, 214, 0.78)",
-      );
-      light.addColorStop(1, "rgba(32, 82, 128, 0.42)");
-
-      ctx.strokeStyle = light;
-      const topPad = variant === "hero" ? 14 : 6;
-      const span = Math.max(24, height - topPad * 2);
-
-      for (let i = 0; i < lineCount; i++) {
-        const depth = i / (lineCount - 1);
-        const yBase = topPad + depth * depth * span;
-        const envelope = Math.sin(depth * Math.PI);
-        const shimmer = 0.36 + 0.26 * Math.sin(i * 3.1 + time * 1.15);
-        ctx.globalAlpha = Math.max(
-          0.06,
-          envelope * shimmer * (variant === "hero" ? 0.95 : 0.62),
+      for (let row = 0; row < rows; row++) {
+        // Perspective depth: 0 at distant top horizon -> 1 at foreground bottom
+        const depth = rows > 1 ? row / (rows - 1) : 0.5;
+        const perspectiveScale = 0.68 + depth * 0.52;
+        const baseDotRadius = (isHero ? 1.0 : 0.9) * perspectiveScale;
+        const rowY = row * cellH + cellH * 0.5;
+        const vFade = Math.sin(
+          Math.min(1, Math.max(0.06, (row + 0.5) / rows)) * Math.PI
         );
-        ctx.lineWidth = variant === "hero" ? 0.75 + depth * 0.85 : 0.85;
+        const horizonBand = 0.38 + 0.62 * Math.pow(vFade, 0.55);
 
-        ctx.beginPath();
-        const step = width > 720 ? 4 : 5;
-        for (let x = 0; x <= width + step; x += step) {
-          const swell =
-            Math.sin(x * 0.015 + time * 0.9 + i * 0.22) *
-              (variant === "hero" ? 4.4 : 2.1) +
-            Math.cos(x * 0.036 - time * 1.35 + i * 0.37) *
-              (variant === "hero" ? 1.8 : 0.9);
+        for (let col = 0; col < cols; col++) {
+          const cellX = col * cellW + cellW * 0.5;
 
-          let rippleOffset = 0;
-          for (let rIdx = 0; rIdx < ripples.length; rIdx++) {
-            const r = ripples[rIdx];
-            const age = time - r.start;
-            const dist = Math.hypot(x - r.x, (yBase - r.y) * 2.65);
-            const phase = dist - age * 145;
-            const decay =
-              Math.exp((-phase * phase) / 2400) * (1 - age / RIPPLE_LIFE);
-            rippleOffset += r.strength * Math.sin(phase * 0.16) * decay;
+          for (let d = 0; d < BRAILLE_DOTS.length; d++) {
+            const [dc, dr] = BRAILLE_DOTS[d];
+            const dotX = cellX + (dc - 0.5) * dotStepX;
+            const dotY = rowY + (dr - 1.5) * dotStepY;
+
+            // Calm ambient liquid swell field sampled per Braille dot
+            const freq = 0.015 + (1 - depth) * 0.014;
+            const w1 = Math.sin(dotX * freq - time * 1.15 + dotY * 0.135);
+            const w2 = Math.sin(dotX * (freq * 1.85) + time * 0.78 - dotY * 0.11);
+            const w3 = Math.cos(dotX * 0.008 - time * 0.48 + depth * 4.2);
+
+            let simHVal = 0;
+            let simSlopeX = 0;
+            if (!isReduced) {
+              const [h, sx] = sampleField(dotX / width, dotY / height);
+              simHVal = Math.tanh(h * 0.9);
+              simSlopeX = Math.tanh(sx * 1.1);
+            }
+
+            // Combine ambient swells with real fluid heightfield displacement
+            const rawWave = w1 * 0.54 + w2 * 0.28 + w3 * 0.18 + simHVal * 0.78;
+            const crest = Math.pow(
+              Math.max(0, Math.min(1.18, (rawWave + 1) * 0.5)),
+              1.65
+            );
+            const simBoost = Math.max(0, simHVal) * 0.28;
+            const energy = Math.max(0, Math.min(1.2, crest + simBoost));
+
+            // Displace dots vertically with wave height and subtly sideways as water parts
+            const displaceX = -simSlopeX * 2.1 * perspectiveScale;
+            const displaceY =
+              (rawWave * 1.85 + simHVal * 2.4) * perspectiveScale;
+
+            const isPeak = energy > 0.85;
+            const isLit = energy > 0.36;
+
+            let alpha: number;
+            if (isPeak) {
+              ctx.fillStyle = peakColor;
+              alpha = Math.min(
+                0.88,
+                (0.58 + energy * 0.24) * horizonBand * baseAlpha
+              );
+            } else if (isLit) {
+              ctx.fillStyle = crestColor;
+              alpha = Math.min(
+                0.7,
+                (0.24 + energy * 0.5) * horizonBand * baseAlpha
+              );
+            } else {
+              ctx.fillStyle = troughColor;
+              alpha = (0.12 + energy * 0.2) * horizonBand * baseAlpha;
+            }
+
+            const radius =
+              baseDotRadius * (isPeak ? 1.1 : isLit ? 0.98 : 0.74);
+
+            ctx.globalAlpha = alpha;
+            ctx.beginPath();
+            ctx.arc(dotX + displaceX, dotY - displaceY, radius, 0, Math.PI * 2);
+            ctx.fill();
           }
-
-          const y = yBase + swell + rippleOffset;
-          if (x === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
         }
-        ctx.stroke();
       }
+
       ctx.globalAlpha = 1;
     }
 
@@ -124,50 +294,84 @@ export default function WaterHorizon({
       cancelAnimationFrame(frame);
       if (!visible || document.hidden) return;
       if (reduced.matches) {
-        ripples = [];
-        draw(0);
+        prevField.fill(0);
+        currField.fill(0);
+        nextField.fill(0);
+        pointer.inside = false;
+        pointer.hasLast = false;
+        draw(1.4, true);
         return;
       }
       frame = requestAnimationFrame((now) => {
-        if (now - lastDraw >= 28) {
-          draw(now / 1000);
-          lastDraw = now;
+        const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
+        lastTime = now;
+
+        // Fixed 60 Hz fluid simulation steps for consistent wave physics across displays
+        simAccum += dt;
+        const stepDt = 1 / 60;
+        let steps = 0;
+        while (simAccum >= stepDt && steps < 3) {
+          stepSimulation();
+          simAccum -= stepDt;
+          steps++;
         }
+
+        draw(now / 1000, false);
         schedule();
       });
     }
 
-    function spawnRipple(x: number, y: number, strength: number) {
-      if (reduced.matches || !visible) return;
-      const now = performance.now() / 1000;
-      ripples.push({ x, y, start: now, strength });
-      if (ripples.length > MAX_RIPPLES) {
-        ripples.shift();
-      }
-    }
-
     function onPointerMove(event: PointerEvent) {
+      if (reduced.matches) return;
       const rect = canvas!.getBoundingClientRect();
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
-      pointerX = x;
-      const now = performance.now();
-      if (now - lastMoveSpawn > 95) {
-        spawnRipple(x, y, variant === "hero" ? 6.5 : 4);
-        lastMoveSpawn = now;
+
+      if (!pointer.hasLast) {
+        pointer.x = x;
+        pointer.y = y;
+        pointer.inside = true;
+        pointer.hasLast = true;
+        // Gentle entry dip when finger enters the water
+        disturbAt(x, y, isHero ? -0.32 : -0.18, 1.35);
+        return;
       }
+
+      const dx = x - pointer.x;
+      const dy = y - pointer.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 1.2) {
+        // Interpolate along the stroke so moving the finger parts water continuously
+        const segments = Math.min(6, Math.max(1, Math.ceil(dist / 10)));
+        const speedScale = Math.min(1.0, 0.35 + dist * 0.022);
+        const strength = (isHero ? -0.26 : -0.15) * speedScale / Math.sqrt(segments);
+        for (let s = 1; s <= segments; s++) {
+          const t = s / segments;
+          disturbAt(pointer.x + dx * t, pointer.y + dy * t, strength, 1.25);
+        }
+        pointer.x = x;
+        pointer.y = y;
+      }
+      pointer.inside = true;
     }
 
     function onPointerDown(event: PointerEvent) {
+      if (reduced.matches) return;
       const rect = canvas!.getBoundingClientRect();
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
-      pointerX = x;
-      spawnRipple(x, y, variant === "hero" ? 11.5 : 6.5);
+      pointer.x = x;
+      pointer.y = y;
+      pointer.inside = true;
+      pointer.hasLast = true;
+      // Finger poke ("bloop"): crisp downward dimple that rebounds upward and radiates
+      disturbAt(x, y, isHero ? -1.45 : -0.85, 1.65);
     }
 
     function onPointerLeave() {
-      pointerX = -1;
+      pointer.inside = false;
+      pointer.hasLast = false;
     }
 
     const resizeObserver = new ResizeObserver(schedule);
@@ -175,6 +379,7 @@ export default function WaterHorizon({
 
     const intersectionObserver = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
+      if (visible) lastTime = 0;
       schedule();
     });
     intersectionObserver.observe(canvas);
@@ -185,13 +390,6 @@ export default function WaterHorizon({
     reduced.addEventListener("change", schedule);
     document.addEventListener("visibilitychange", schedule);
 
-    // Gentle initial ambient disturbance on hero mount
-    if (variant === "hero" && !reduced.matches) {
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width > 0) {
-        spawnRipple(rect.width * 0.5, rect.height * 0.52, 7.5);
-      }
-    }
     schedule();
 
     return () => {

@@ -70,6 +70,7 @@ const categoryIcons: Record<CategoryId, typeof Sparkles> = {
 
 export default function CommandPalette({
   open,
+  targetAgent,
   onClose,
   onSelectCatalogItem,
   onSelectPlaybook,
@@ -77,6 +78,7 @@ export default function CommandPalette({
   onNavigateBundle,
 }: {
   open: boolean;
+  targetAgent: "codex" | "claude-code" | "cursor" | "gemini";
   onClose: () => void;
   onSelectCatalogItem: (item: CatalogItem) => void;
   onSelectPlaybook: (playbookId: string) => void;
@@ -152,13 +154,36 @@ export default function CommandPalette({
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) {
-      // Show a balanced instant-access set before typing
+      // Show newcomer-friendly starters before typing
+      const starterPlaybookIds = [
+        "idea-to-shipped",
+        "bug-regression",
+        "single-issue",
+        "multi-agent-debate-council",
+      ];
+      const starterSkillSlugs = [
+        "github-flow",
+        "implement-issue",
+        "debug-with-evidence",
+        "grill-me",
+        "review-pr",
+      ];
+      const starterPlaybooks = starterPlaybookIds
+        .map((id) =>
+          allEntries.find((e) => e.kind === "playbook" && e.playbookId === id),
+        )
+        .filter((e): e is PaletteResult => Boolean(e));
+      const starterSkills = starterSkillSlugs
+        .map((slug) =>
+          allEntries.find(
+            (e) => e.kind === "catalog" && e.item.skillSlug === slug,
+          ),
+        )
+        .filter((e): e is PaletteResult => Boolean(e));
       return [
         ...allEntries.filter((e) => e.kind === "action"),
-        ...allEntries.filter((e) => e.kind === "playbook").slice(0, 4),
-        ...allEntries
-          .filter((e) => e.kind === "catalog" && e.item.category === "skills")
-          .slice(0, 5),
+        ...starterPlaybooks,
+        ...starterSkills,
         ...allEntries.filter((e) => e.kind === "guide"),
       ];
     }
@@ -299,7 +324,7 @@ export default function CommandPalette({
 
               const copyPayload =
                 entry.kind === "catalog" && entry.item.skillSlug
-                  ? `npx skills add ${toolkitRepoSlug} -g -s ${entry.item.skillSlug}`
+                  ? `npx skills add ${toolkitRepoSlug} -g -a ${targetAgent} -s ${entry.item.skillSlug} -y`
                   : entry.kind === "playbook"
                     ? entry.kickoffPrompt
                     : null;

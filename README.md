@@ -1,4 +1,4 @@
-# emiStack
+<h1 align="center"><img src="portal/public/logo-lockup.svg" alt="emiStack" width="320" /></h1>
 
 Reusable skills, agents and workflows for AI-assisted software engineering. Start with a task like reviewing a PR, debugging a regression or planning a batch of issues.
 

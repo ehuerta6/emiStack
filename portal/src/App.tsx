@@ -19,7 +19,6 @@ import {
   Check,
   ChevronRight,
   CircleHelp,
-  Command,
   Copy,
   FileCode2,
   FileText,
@@ -423,8 +422,29 @@ function MarkdownDocument({
   );
 }
 
+const AGENT_STORAGE_KEY = "emistack:agent";
+
+function loadSavedAgent(): TargetAgent {
+  try {
+    const saved = window.localStorage.getItem(AGENT_STORAGE_KEY);
+    if (
+      saved === "codex" ||
+      saved === "claude-code" ||
+      saved === "cursor" ||
+      saved === "gemini"
+    ) {
+      return saved;
+    }
+  } catch {
+    /* storage unavailable */
+  }
+  return "codex";
+}
+
 function App() {
   const [section, setSection] = useState<TopSection>("overview");
+  const [targetAgent, setTargetAgent] = useState<TargetAgent>(loadSavedAgent);
+  const [installProfile, setInstallProfile] = useState<string>("core");
   const [catalogCategory, setCatalogCategory] = useState<CategoryId | "all">("all");
   const [catalogQuery, setCatalogQuery] = useState("");
   const [selected, setSelected] = useState<CatalogItem | null>(null);
@@ -437,6 +457,14 @@ function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [highlightedPlaybook, setHighlightedPlaybook] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(AGENT_STORAGE_KEY, targetAgent);
+    } catch {
+      /* storage unavailable */
+    }
+  }, [targetAgent]);
 
   const selectionRequest = useRef(0);
   const mainRef = useRef<HTMLElement>(null);
@@ -553,10 +581,10 @@ function App() {
 
   const copySkillCli = useCallback(
     async (slug: string) => {
-      const cmd = `npx skills add ${toolkitRepoSlug} -g -s ${slug}`;
-      await copyText(cmd, `Copied CLI for ${slug}`);
+      const cmd = `npx skills add ${toolkitRepoSlug} -g -a ${targetAgent} -s ${slug} -y`;
+      await copyText(cmd, `Copied ${targetAgent} CLI for ${slug}`);
     },
-    [copyText],
+    [copyText, targetAgent],
   );
 
   // Global keyboard shortcuts: Cmd/Ctrl+K or "/" opens Command Palette
@@ -693,12 +721,10 @@ function App() {
         <div className="header-inner">
           <button
             className="brand-button"
+            aria-label="emiStack home"
             onClick={() => navigateSection("overview")}
           >
-            <span className="brand-mark" aria-hidden="true">
-              <Command size={15} strokeWidth={2.4} />
-            </span>
-            <span className="brand-name">emiStack</span>
+            <img className="brand-mark" src="/emiStack/logo-mark.svg" alt="" />
           </button>
 
           <nav className="top-nav" aria-label="Primary navigation">
@@ -816,11 +842,17 @@ function App() {
       >
         {section === "overview" && (
           <OverviewView
+            targetAgent={targetAgent}
+            onTargetAgent={setTargetAgent}
             onNavigate={navigateSection}
             onCopyText={copyText}
             onOpenPlaybook={(id) => {
               setHighlightedPlaybook(id);
               setSection("playbooks");
+            }}
+            onOpenInstallProfile={(profile) => {
+              setInstallProfile(profile);
+              navigateSection("install");
             }}
             onOpenPalette={() => setPaletteOpen(true)}
           />
@@ -841,6 +873,7 @@ function App() {
         {section === "catalog" && selected && (
           <ReaderView
             item={selected}
+            targetAgent={targetAgent}
             content={selectedContent}
             error={contentError}
             onBack={() => {
@@ -849,6 +882,11 @@ function App() {
             }}
             onOpen={openItem}
             onOpenGuide={openGuide}
+            onOpenPlaybook={(id) => {
+              setHighlightedPlaybook(id);
+              setSection("playbooks");
+              setSelected(null);
+            }}
             onCopyMarkdown={copyItemMarkdown}
             onCopyCli={copySkillCli}
           />
@@ -866,7 +904,13 @@ function App() {
         )}
 
         {section === "install" && (
-          <InstallView onCopyCommand={(cmd) => void copyText(cmd, "Install command copied")} />
+          <InstallView
+            targetAgent={targetAgent}
+            onTargetAgent={setTargetAgent}
+            initialProfile={installProfile}
+            onOpenCatalogCategory={(cat) => navigateSection("catalog", { category: cat })}
+            onCopyCommand={(cmd) => void copyText(cmd, "Install command copied")}
+          />
         )}
 
         {section === "guides" && (
@@ -908,6 +952,7 @@ function App() {
 
       <CommandPalette
         open={paletteOpen}
+        targetAgent={targetAgent}
         onClose={() => setPaletteOpen(false)}
         onSelectCatalogItem={(item) => void openItem(item)}
         onSelectPlaybook={(id) => {
@@ -934,27 +979,32 @@ function App() {
 }
 
 function OverviewView({
+  targetAgent,
+  onTargetAgent,
   onNavigate,
   onCopyText,
   onOpenPlaybook,
+  onOpenInstallProfile,
   onOpenPalette,
 }: {
+  targetAgent: TargetAgent;
+  onTargetAgent: (agent: TargetAgent) => void;
   onNavigate: (
     next: TopSection,
     options?: { category?: CategoryId | "all"; guide?: GuidePath },
   ) => void;
   onCopyText: (text: string, label: string) => Promise<void>;
   onOpenPlaybook: (id: string) => void;
+  onOpenInstallProfile: (profile: string) => void;
   onOpenPalette: () => void;
 }) {
-  const [quickAgent, setQuickAgent] = useState<TargetAgent>("codex");
   const [copiedQuick, setCopiedQuick] = useState(false);
 
   const coreSkills = skillProfiles.core?.skills ?? [];
   const quickCommand = useMemo(() => {
     const flags = coreSkills.map((s) => `-s ${s}`).join(" ");
-    return `npx skills add ${toolkitRepoSlug} -g -a ${quickAgent} ${flags} -y`;
-  }, [coreSkills, quickAgent]);
+    return `npx skills add ${toolkitRepoSlug} -g -a ${targetAgent} ${flags} -y`;
+  }, [coreSkills, targetAgent]);
 
   const featuredPlaybooks = useMemo(
     () =>
@@ -965,7 +1015,7 @@ function OverviewView({
   );
 
   async function handleQuickCopy() {
-    await onCopyText(quickCommand, `Copied core ${quickAgent} install command`);
+    await onCopyText(quickCommand, `Copied core ${targetAgent} install command`);
     setCopiedQuick(true);
     window.setTimeout(() => setCopiedQuick(false), 1800);
   }
@@ -1020,10 +1070,10 @@ function OverviewView({
               <button
                 key={a}
                 type="button"
-                aria-pressed={quickAgent === a}
-                className={quickAgent === a ? "seg-active" : ""}
+                aria-pressed={targetAgent === a}
+                className={targetAgent === a ? "seg-active" : ""}
                 onClick={() => {
-                  setQuickAgent(a);
+                  onTargetAgent(a);
                   setCopiedQuick(false);
                 }}
               >
@@ -1041,6 +1091,114 @@ function OverviewView({
           >
             {copiedQuick ? <Check size={14} /> : <Copy size={14} />}
             <span>{copiedQuick ? "Copied" : "Copy"}</span>
+          </button>
+        </div>
+      </section>
+
+      <section className="how-it-works-grid" aria-label="How emiStack fits together">
+        <div className="how-step">
+          <span className="how-step-num">01</span>
+          <div>
+            <h3>Install skills once</h3>
+            <p>
+              Run <code>npx skills add</code> for your agent to load reusable
+              engineering workflows globally.
+            </p>
+          </div>
+        </div>
+        <div className="how-step">
+          <span className="how-step-num">02</span>
+          <div>
+            <h3>Start from a playbook</h3>
+            <p>
+              Pick the recipe matching your task and paste its kickoff prompt to
+              run the full loop.
+            </p>
+          </div>
+        </div>
+        <div className="how-step">
+          <span className="how-step-num">03</span>
+          <div>
+            <h3>Drop in rules & presets</h3>
+            <p>
+              Copy Markdown rules, agents, or project instructions into any repo
+              that needs stricter guardrails.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="overview-section">
+        <div className="section-bar">
+          <div>
+            <h2>Start by goal</h2>
+            <p>New to emiStack? Pick what you are trying to do right now.</p>
+          </div>
+        </div>
+
+        <div className="goal-grid">
+          <button
+            type="button"
+            className="goal-card"
+            onClick={() => onOpenInstallProfile("core")}
+          >
+            <span className="goal-kicker">FIRST-TIME SETUP</span>
+            <h3>Adopt the core setup</h3>
+            <p>
+              Install the 6 daily-driver skills for GitHub flow, planning,
+              debugging, and PR review.
+            </p>
+            <span className="goal-cta">
+              Open core bundle <ArrowRight size={13} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="goal-card"
+            onClick={() => onOpenPlaybook("idea-to-shipped")}
+          >
+            <span className="goal-kicker">FEATURE DELIVERY</span>
+            <h3>Go from idea to shipped</h3>
+            <p>
+              Pressure-test requirements, write an implementation plan, build in
+              small commits, and ship a clean PR.
+            </p>
+            <span className="goal-cta">
+              Inspect playbook <ArrowRight size={13} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="goal-card"
+            onClick={() => onOpenPlaybook("bug-regression")}
+          >
+            <span className="goal-kicker">DEBUGGING</span>
+            <h3>Debug a stubborn bug</h3>
+            <p>
+              Reproduce first, isolate the root cause with evidence, and lock in
+              a regression test before fixing.
+            </p>
+            <span className="goal-cta">
+              Inspect playbook <ArrowRight size={13} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="goal-card"
+            onClick={() => onOpenInstallProfile("review")}
+          >
+            <span className="goal-kicker">CODE QUALITY</span>
+            <h3>Strict PR review & audit</h3>
+            <p>
+              Load the 5-skill review profile for diff triage, security checks,
+              and documentation sync.
+            </p>
+            <span className="goal-cta">
+              Open review bundle <ArrowRight size={13} />
+            </span>
           </button>
         </div>
       </section>
@@ -1327,24 +1485,52 @@ function CatalogView({
 
 function ReaderView({
   item,
+  targetAgent,
   content,
   error,
   onBack,
   onOpen,
   onOpenGuide,
+  onOpenPlaybook,
   onCopyMarkdown,
   onCopyCli,
 }: {
   item: CatalogItem;
+  targetAgent: TargetAgent;
   content: string | null;
   error: string;
   onBack: () => void;
   onOpen: (next: CatalogItem) => void;
   onOpenGuide: (path: GuidePath, hash: string) => void;
+  onOpenPlaybook: (id: string) => void;
   onCopyMarkdown: (item: CatalogItem) => void;
   onCopyCli: (slug: string) => void;
 }) {
   const Icon = categoryIcons[item.category];
+  const relatedPlaybooks = useMemo(
+    () =>
+      playbooks.filter(
+        (pb) =>
+          pb.steps.some((step) => step.path === item.path) ||
+          pb.rules.includes(item.path),
+      ),
+    [item.path],
+  );
+  const usageHint = useMemo(() => {
+    switch (item.category) {
+      case "skills":
+        return `Install via CLI for ${targetAgent} (uses your active target agent) or copy the Markdown directly into your local skills directory.`;
+      case "rules":
+        return "Copy this Markdown into your project's AGENTS.md, CLAUDE.md, or .cursor/rules/ so your agent enforces these guardrails automatically.";
+      case "agents":
+        return "Use this role definition when spawning a focused subagent or paste it at the top of an isolated review or research session.";
+      case "project-instructions":
+        return "Copy into your repository root as AGENTS.md / CLAUDE.md (or workspace custom instructions) to set long-running project context.";
+      case "templates":
+        return "Copy this Markdown structure as a starting point for a new issue, plan, handoff note, or pull request description.";
+    }
+  }, [item.category, targetAgent]);
+
   return (
     <div className="page-container reading-container">
       <div className="reader-breadcrumb">
@@ -1373,7 +1559,7 @@ function ReaderView({
               className="btn-secondary"
               onClick={() => onCopyCli(item.skillSlug!)}
             >
-              <Terminal size={14} /> Copy npx skills add
+              <Terminal size={14} /> Copy {targetAgent} CLI
             </button>
           )}
           <a
@@ -1385,6 +1571,30 @@ function ReaderView({
             <Github size={14} /> Source on GitHub <ArrowRight size={12} />
           </a>
         </div>
+
+        <div className="reader-usage-box">
+          <strong>How to use</strong>
+          <span>{usageHint}</span>
+        </div>
+
+        {relatedPlaybooks.length > 0 && (
+          <div className="reader-playbooks-row">
+            <span className="reader-playbooks-label">Used in playbooks:</span>
+            <div className="reader-playbooks-chips">
+              {relatedPlaybooks.map((pb) => (
+                <button
+                  key={pb.id}
+                  type="button"
+                  className="rule-chip"
+                  onClick={() => onOpenPlaybook(pb.id)}
+                >
+                  <Route size={11} aria-hidden="true" />
+                  <span>{pb.title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </header>
 
       <div className="reader-body">
@@ -1520,6 +1730,11 @@ function PlaybooksView({
               </button>
             ))}
           </div>
+
+          <p className="playbook-legend">
+            <code>opt</code> = optional step · <code>alt</code> = interchangeable
+            step · Kickoff prompts work standalone or with skills installed.
+          </p>
         </div>
       </div>
 
@@ -1585,27 +1800,36 @@ function PlaybooksView({
                 <strong>Decision gate:</strong> {pb.decisionGate}
               </div>
 
-              <details className="playbook-details">
-                <summary>Rules & model budget</summary>
-                <div className="playbook-details-body">
-                  <div className="playbook-rules">
-                    <span>Rules:</span>
-                    {pb.rules.map((rulePath) => (
-                      <button
-                        key={rulePath}
-                        type="button"
-                        className="rule-chip"
-                        onClick={() => onOpenPath(rulePath)}
-                      >
-                        {rulePath.replace("rules/", "").replace(".md", "")}
-                      </button>
-                    ))}
+              <div className="playbook-expanders">
+                <details className="playbook-details">
+                  <summary>Preview kickoff prompt</summary>
+                  <div className="playbook-prompt-preview">
+                    <pre>{pb.kickoffPrompt}</pre>
                   </div>
-                  <p className="playbook-budget">
-                    <strong>Model budget:</strong> {pb.modelBudget}
-                  </p>
-                </div>
-              </details>
+                </details>
+
+                <details className="playbook-details">
+                  <summary>Rules & model budget</summary>
+                  <div className="playbook-details-body">
+                    <div className="playbook-rules">
+                      <span>Rules:</span>
+                      {pb.rules.map((rulePath) => (
+                        <button
+                          key={rulePath}
+                          type="button"
+                          className="rule-chip"
+                          onClick={() => onOpenPath(rulePath)}
+                        >
+                          {rulePath.replace("rules/", "").replace(".md", "")}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="playbook-budget">
+                      <strong>Model budget:</strong> {pb.modelBudget}
+                    </p>
+                  </div>
+                </details>
+              </div>
             </section>
           ))}
         </div>
@@ -1630,8 +1854,16 @@ function PlaybooksView({
 }
 
 function InstallView({
+  targetAgent,
+  onTargetAgent,
+  initialProfile,
+  onOpenCatalogCategory,
   onCopyCommand,
 }: {
+  targetAgent: TargetAgent;
+  onTargetAgent: (agent: TargetAgent) => void;
+  initialProfile: string;
+  onOpenCatalogCategory: (cat: CategoryId) => void;
   onCopyCommand: (command: string) => void;
 }) {
   const allSkills = useMemo(
@@ -1639,13 +1871,22 @@ function InstallView({
     [],
   );
   const [selectedSkills, setSelectedSkills] = useState<string[]>(
-    skillProfiles.core?.skills ?? [],
+    skillProfiles[initialProfile]?.skills ?? skillProfiles.core?.skills ?? [],
   );
-  const [activeProfile, setActiveProfile] = useState<string | null>("core");
-  const [agent, setAgent] = useState<TargetAgent>("codex");
+  const [activeProfile, setActiveProfile] = useState<string | null>(
+    skillProfiles[initialProfile] ? initialProfile : "core",
+  );
   const [scope, setScope] = useState<"global" | "project">("global");
   const [skillFilter, setSkillFilter] = useState("");
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (skillProfiles[initialProfile]) {
+      setActiveProfile(initialProfile);
+      setSelectedSkills([...skillProfiles[initialProfile].skills]);
+      setCopied(false);
+    }
+  }, [initialProfile]);
 
   const visibleSkills = useMemo(() => {
     const q = skillFilter.trim().toLowerCase();
@@ -1675,8 +1916,8 @@ function InstallView({
     if (!selectedSkills.length) return "# Select at least one skill below";
     const flags = selectedSkills.map((s) => `-s ${s}`).join(" ");
     const scopeFlag = scope === "global" ? " -g" : "";
-    return `npx skills add ${toolkitRepoSlug}${scopeFlag} -a ${agent} ${flags} -y`;
-  }, [selectedSkills, agent, scope]);
+    return `npx skills add ${toolkitRepoSlug}${scopeFlag} -a ${targetAgent} ${flags} -y`;
+  }, [selectedSkills, targetAgent, scope]);
 
   function handleCopy() {
     if (!selectedSkills.length) return;
@@ -1733,6 +1974,11 @@ function InstallView({
                 Clear
               </button>
             </div>
+            {activeProfile && skillProfiles[activeProfile]?.description && (
+              <p className="install-profile-desc">
+                {skillProfiles[activeProfile].description}
+              </p>
+            )}
           </div>
 
           <div className="install-inline-groups">
@@ -1744,11 +1990,11 @@ function InstallView({
                     <button
                       key={a}
                       type="button"
-                      aria-pressed={agent === a}
-                      className={agent === a ? "seg-active" : ""}
+                      aria-pressed={targetAgent === a}
+                      className={targetAgent === a ? "seg-active" : ""}
                       onClick={() => {
                         setCopied(false);
-                        setAgent(a);
+                        onTargetAgent(a);
                       }}
                     >
                       {a}
@@ -1792,6 +2038,31 @@ function InstallView({
             <span>{copied ? "Copied" : "Copy command"}</span>
           </button>
         </div>
+
+        <p className="install-non-skills-note">
+          This CLI installs <code>skills/</code> only. Looking for{" "}
+          <button
+            type="button"
+            onClick={() => onOpenCatalogCategory("rules")}
+          >
+            Rules
+          </button>
+          ,{" "}
+          <button
+            type="button"
+            onClick={() => onOpenCatalogCategory("agents")}
+          >
+            Agents
+          </button>
+          , or{" "}
+          <button
+            type="button"
+            onClick={() => onOpenCatalogCategory("project-instructions")}
+          >
+            Project Instructions
+          </button>
+          ? Copy their Markdown directly from the Catalog.
+        </p>
       </section>
 
       <div className="install-skills-toolbar">
