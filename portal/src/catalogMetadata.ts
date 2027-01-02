@@ -6,23 +6,31 @@ function frontMatter(content: string) {
   return { metadata: match[1], body: match[2] };
 }
 
+function stripInlineMarkdown(text: string) {
+  return text
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/(^|\s)\*([^*]+)\*(?=\s|[.,;:!?]|$)/g, "$1$2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function metadataValue(metadata: string, key: string) {
-  return (
+  const raw =
     metadata
       .match(new RegExp(`^${key}:\\s*(.*)$`, "m"))?.[1]
       ?.trim()
-      .replace(/^['"]|['"]$/g, "") ?? ""
-  );
+      .replace(/^['"]|['"]$/g, "") ?? "";
+  return raw ? stripInlineMarkdown(raw) : "";
 }
 
 function openingDescription(body: string) {
   const introduction = body
     .split(/\r?\n\s*\r?\n/)
     .map((block) =>
-      block
-        .replace(/^#{1,6}\s+.*$/gm, "")
-        .replace(/\s+/g, " ")
-        .trim(),
+      stripInlineMarkdown(block.replace(/^#{1,6}\s+.*$/gm, "")),
     )
     .find(
       (block) =>
@@ -40,7 +48,9 @@ function openingDescription(body: string) {
 function titleFrom(content: string, path: string) {
   const body = frontMatter(content).body;
   const heading = body.match(/^#\s+(.+)$/m)?.[1]?.trim();
-  if (heading) return heading.replace(/^Spec:\s*/i, "");
+  if (heading && !heading.startsWith("<")) {
+    return heading.replace(/^Spec:\s*/i, "");
+  }
   return (
     path.split("/").at(-1)?.replace(/\.md$/i, "").replace(/[-_]/g, " ") ?? path
   );
@@ -57,7 +67,8 @@ function titleFromPath(category: CategoryId, path: string) {
       ?.replace(/[-_]/g, " ")
       .toLowerCase()
       .replace(/\b\w/g, (letter) => letter.toUpperCase()) ?? path;
-  return title.replace(/\bAi\b/g, "AI").replace(/\bPr\b/g, "PR");
+  const normalized = title.replace(/\bAi\b/g, "AI").replace(/\bPr\b/g, "PR");
+  return category === "templates" ? `${normalized} Template` : normalized;
 }
 
 const categoryDescriptions: Record<CategoryId, string> = {
@@ -68,15 +79,19 @@ const categoryDescriptions: Record<CategoryId, string> = {
   "project-instructions": "A preset for long-running workspace context.",
 };
 
-export function describeMarkdown(content: string, item: Pick<CatalogItem, "category" | "path">) {
+export function describeMarkdown(
+  content: string,
+  item: Pick<CatalogItem, "category" | "path">,
+) {
   const { metadata, body } = frontMatter(content);
   const title =
-    item.category === "skills"
+    item.category === "skills" || item.category === "templates"
       ? titleFromPath(item.category, item.path)
       : titleFrom(body, item.path);
+  const blockquote = body.match(/^>\s*(.+)$/m)?.[1]?.trim();
   const description =
     metadataValue(metadata, "description") ||
-    body.match(/^>\s*(.+)$/m)?.[1]?.trim() ||
+    (blockquote ? stripInlineMarkdown(blockquote) : "") ||
     openingDescription(body) ||
     categoryDescriptions[item.category];
   return { title, description };

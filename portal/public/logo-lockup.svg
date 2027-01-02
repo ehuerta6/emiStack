@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 310" fill="none">
+  <rect width="440" height="310" rx="16" fill="#0f1115"/>
+  <g transform="translate(114 12) scale(2.2)">
+    <path fill="#f7f7f2" fill-rule="evenodd" d="M48 4 92 26 48 48 4 26 48 4Zm0 11L26 26l22 11 22-11-22-11Z" clip-rule="evenodd"/>
+    <path fill="#4e5d6c" d="m12 42 36 18 36-18v8L48 68 12 50v-8Z"/>
+  </g>
+  <text x="220" y="276" text-anchor="middle" fill="#f7f7f2" font-family="Arial, Helvetica, sans-serif" font-size="58" font-weight="600" letter-spacing="-1.8">emiStack</text>
+</svg>

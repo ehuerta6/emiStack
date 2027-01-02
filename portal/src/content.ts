@@ -59,6 +59,14 @@ function categoryAndPath(
   };
 }
 
+const categoryOrder: Record<CategoryId, number> = {
+  skills: 0,
+  agents: 1,
+  rules: 2,
+  "project-instructions": 3,
+  templates: 4,
+};
+
 export const catalog: CatalogItem[] = Object.entries(markdownFiles)
   .flatMap(([fileKey, { title, description }]) => {
     const canonical = categoryAndPath(fileKey);
@@ -70,7 +78,11 @@ export const catalog: CatalogItem[] = Object.entries(markdownFiles)
         : undefined;
     return [{ id, ...canonical, title, description, skillSlug }];
   })
-  .sort((a, b) => a.title.localeCompare(b.title));
+  .sort(
+    (a, b) =>
+      categoryOrder[a.category] - categoryOrder[b.category] ||
+      a.title.localeCompare(b.title),
+  );
 
 export async function loadMarkdown(item: CatalogItem) {
   const content = markdownFiles[`../../${item.path}`];
