@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 type WaterHorizonProps = {
-  variant?: "hero" | "subtle";
+  variant?: "hero" | "subtle" | "mini";
   className?: string;
 };
 
@@ -36,10 +36,11 @@ export default function WaterHorizon({
     let simAccum = 0;
 
     const isHero = variant === "hero";
-    const cellW = isHero ? 12 : 14;
-    const cellH = isHero ? 18 : 18;
-    const dotStepX = isHero ? 4.2 : 4.6;
-    const dotStepY = isHero ? 3.9 : 4.0;
+    const isMini = variant === "mini";
+    const cellW = isMini ? 10 : isHero ? 12 : 13;
+    const cellH = isMini ? 14 : 18;
+    const dotStepX = isMini ? 3.5 : isHero ? 4.2 : 4.4;
+    const dotStepY = isMini ? 3.1 : isHero ? 3.9 : 4.0;
 
     // 2D shallow-water heightfield simulation (isotropic wave equation).
     // Grid matches Braille columns horizontally and 2x rows vertically for
@@ -392,7 +393,27 @@ export default function WaterHorizon({
 
     schedule();
 
+    // Subtle initial ambient "bloop" drops so visitors discover the water physics organically
+    let dropTimer1: number | undefined;
+    let dropTimer2: number | undefined;
+    if (isHero && !reduced.matches) {
+      dropTimer1 = window.setTimeout(() => {
+        if (!visible || document.hidden || pointer.inside) return;
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        if (w > 0 && h > 0) disturbAt(w * 0.36, h * 0.48, -1.65, 2.0);
+      }, 480);
+      dropTimer2 = window.setTimeout(() => {
+        if (!visible || document.hidden || pointer.inside) return;
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        if (w > 0 && h > 0) disturbAt(w * 0.68, h * 0.52, -1.35, 1.85);
+      }, 1150);
+    }
+
     return () => {
+      window.clearTimeout(dropTimer1);
+      window.clearTimeout(dropTimer2);
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();

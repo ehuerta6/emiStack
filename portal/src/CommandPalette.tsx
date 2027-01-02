@@ -4,6 +4,7 @@ import {
   BookOpen,
   Boxes,
   Check,
+  Clock,
   Copy,
   FileText,
   Layers3,
@@ -24,6 +25,7 @@ import {
   type GuidePath,
 } from "./content";
 import { playbookCategoryLabels, playbooks } from "./playbooks";
+import { splitHighlightMatches, type TargetAgent } from "./portalUtils";
 
 type PaletteResult =
   | {
@@ -32,6 +34,7 @@ type PaletteResult =
       title: string;
       subtitle: string;
       badge: string;
+      isRecent?: boolean;
       item: CatalogItem;
     }
   | {
@@ -68,9 +71,27 @@ const categoryIcons: Record<CategoryId, typeof Sparkles> = {
   "project-instructions": BookOpen,
 };
 
+function HighlightText({ text, query }: { text: string; query: string }) {
+  const parts = splitHighlightMatches(text, query);
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.match ? (
+          <mark key={i} className="search-mark">
+            {part.text}
+          </mark>
+        ) : (
+          part.text
+        ),
+      )}
+    </>
+  );
+}
+
 export default function CommandPalette({
   open,
   targetAgent,
+  recentPaths,
   onClose,
   onSelectCatalogItem,
   onSelectPlaybook,
@@ -78,7 +99,8 @@ export default function CommandPalette({
   onNavigateBundle,
 }: {
   open: boolean;
-  targetAgent: "codex" | "claude-code" | "cursor" | "gemini";
+  targetAgent: TargetAgent;
+  recentPaths: string[];
   onClose: () => void;
   onSelectCatalogItem: (item: CatalogItem) => void;
   onSelectPlaybook: (playbookId: string) => void;
@@ -154,7 +176,20 @@ export default function CommandPalette({
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) {
-      // Show newcomer-friendly starters before typing
+      const recentSet = new Set(recentPaths);
+      const recentEntries: PaletteResult[] = recentPaths
+        .map((path) => catalog.find((item) => item.path === path))
+        .filter((item): item is CatalogItem => Boolean(item))
+        .map((item) => ({
+          kind: "catalog" as const,
+          id: `recent:${item.id}`,
+          title: item.title,
+          subtitle: item.path,
+          badge: "Recent",
+          isRecent: true,
+          item,
+        }));
+
       const starterPlaybookIds = [
         "idea-to-shipped",
         "bug-regression",
@@ -176,11 +211,15 @@ export default function CommandPalette({
       const starterSkills = starterSkillSlugs
         .map((slug) =>
           allEntries.find(
-            (e) => e.kind === "catalog" && e.item.skillSlug === slug,
+            (e) =>
+              e.kind === "catalog" &&
+              e.item.skillSlug === slug &&
+              !recentSet.has(e.item.path),
           ),
         )
         .filter((e): e is PaletteResult => Boolean(e));
       return [
+        ...recentEntries,
         ...allEntries.filter((e) => e.kind === "action"),
         ...starterPlaybooks,
         ...starterSkills,
@@ -196,7 +235,7 @@ export default function CommandPalette({
         return haystack.toLowerCase().includes(q);
       })
       .slice(0, 16);
-  }, [allEntries, query]);
+  }, [allEntries, query, recentPaths]);
 
   useEffect(() => {
     if (!open) return;
@@ -311,7 +350,9 @@ export default function CommandPalette({
               const isSelected = idx === activeIndex;
               const Icon =
                 entry.kind === "catalog"
-                  ? categoryIcons[entry.item.category]
+                  ? entry.isRecent
+                    ? Clock
+                    : categoryIcons[entry.item.category]
                   : entry.kind === "playbook"
                     ? Route
                     : entry.kind === "guide"
@@ -345,8 +386,12 @@ export default function CommandPalette({
                     <Icon size={15} aria-hidden="true" />
                   </span>
                   <span className="palette-item-copy">
-                    <strong>{entry.title}</strong>
-                    <span>{entry.subtitle}</span>
+                    <strong>
+                      <HighlightText text={entry.title} query={query} />
+                    </strong>
+                    <span>
+                      <HighlightText text={entry.subtitle} query={query} />
+                    </span>
                   </span>
                   <span className="palette-item-meta">
                     {copyPayload && (
@@ -386,6 +431,9 @@ export default function CommandPalette({
           </span>
           <span>
             <kbd>↵</kbd> open
+          </span>
+          <span>
+            <kbd>g</kbd> + <kbd>o</kbd>/<kbd>c</kbd>/<kbd>p</kbd>/<kbd>i</kbd> jump
           </span>
           <span>
             <kbd>esc</kbd> close

@@ -53,9 +53,30 @@ import {
 import RunbookFlowDiagram from "./RunbookFlowDiagram";
 import WaterHorizon from "./WaterHorizon";
 import CommandPalette from "./CommandPalette";
+import {
+  buildExploreChapters,
+  buildHashForRoute,
+  buildPlaybookCli,
+  estimateReadingStats,
+  featuredCategoryPaths,
+  getPlaybookSkillSlugs,
+  groupSkillsByDomain,
+  loadRecentPaths,
+  parseRouteFromHash,
+  recordRecentPath,
+  splitHighlightMatches,
+  splitPromptPlaceholders,
+  tokenizeCodeLine,
+  type TargetAgent,
+  type TopSection,
+} from "./portalUtils";
 
-type TopSection = "overview" | "catalog" | "playbooks" | "install" | "guides";
-type TargetAgent = "codex" | "claude-code" | "cursor" | "gemini";
+const TARGET_AGENTS: readonly TargetAgent[] = [
+  "codex",
+  "claude-code",
+  "cursor",
+  "gemini",
+];
 
 const repository = "https://github.com/ehuerta6/emiStack";
 const loadReader = () => import("react-markdown");
@@ -79,11 +100,46 @@ const categorySummaries: Record<CategoryId, string> = {
 
 const categories = Object.keys(categoryTitles) as CategoryId[];
 
-const featuredPlaybookIds = [
-  "idea-to-shipped",
-  "multi-agent-debate-council",
-  "bug-regression",
-  "single-issue",
+type StarterWorkflow =
+  | { id: string; kind: "playbook"; title: string; meta: string; playbookId: string }
+  | { id: string; kind: "profile"; title: string; meta: string; profileKey: string };
+
+const starterWorkflows: StarterWorkflow[] = [
+  {
+    id: "idea-to-shipped",
+    kind: "playbook",
+    title: "Go from idea to shipped",
+    meta: "11-step playbook",
+    playbookId: "idea-to-shipped",
+  },
+  {
+    id: "bug-regression",
+    kind: "playbook",
+    title: "Debug a stubborn bug",
+    meta: "5-step playbook",
+    playbookId: "bug-regression",
+  },
+  {
+    id: "multi-agent-debate-council",
+    kind: "playbook",
+    title: "Multi-agent debate council",
+    meta: "3-step playbook",
+    playbookId: "multi-agent-debate-council",
+  },
+  {
+    id: "core-bundle",
+    kind: "profile",
+    title: "Adopt the core setup",
+    meta: "6-skill CLI bundle",
+    profileKey: "core",
+  },
+  {
+    id: "review-bundle",
+    kind: "profile",
+    title: "Strict PR review & audit",
+    meta: "5-skill CLI bundle",
+    profileKey: "review",
+  },
 ];
 
 function slugify(value: string) {
@@ -122,9 +178,47 @@ function githubUrl(path: string) {
   return `${repository}/blob/main/${path}`;
 }
 
+function HighlightText({ text, query }: { text: string; query: string }) {
+  const parts = splitHighlightMatches(text, query);
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.match ? (
+          <mark key={i} className="search-mark">
+            {part.text}
+          </mark>
+        ) : (
+          part.text
+        ),
+      )}
+    </>
+  );
+}
+
+function PromptWithPlaceholders({ prompt }: { prompt: string }) {
+  const parts = useMemo(() => splitPromptPlaceholders(prompt), [prompt]);
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.isPlaceholder ? (
+          <span key={i} className="prompt-placeholder">
+            {part.text}
+          </span>
+        ) : (
+          part.text
+        ),
+      )}
+    </>
+  );
+}
+
 function CodeBlock({ children }: { children: React.ReactNode }) {
   const [copied, setCopied] = useState(false);
   const rawText = useMemo(() => nodeText(children).replace(/\n$/, ""), [children]);
+  const highlightedLines = useMemo(
+    () => rawText.split("\n").map((line) => tokenizeCodeLine(line)),
+    [rawText],
+  );
 
   async function handleCopy() {
     try {
@@ -147,7 +241,24 @@ function CodeBlock({ children }: { children: React.ReactNode }) {
         {copied ? <Check size={13} /> : <Copy size={13} />}
         <span>{copied ? "Copied" : "Copy"}</span>
       </button>
-      <pre className="code-block">{children}</pre>
+      <pre className="code-block">
+        <code>
+          {highlightedLines.map((tokens, lineIdx) => (
+            <span key={lineIdx}>
+              {tokens.map((tok, tokIdx) =>
+                tok.kind === "plain" ? (
+                  tok.text
+                ) : (
+                  <span key={tokIdx} className={`code-tok-${tok.kind}`}>
+                    {tok.text}
+                  </span>
+                ),
+              )}
+              {lineIdx < highlightedLines.length - 1 ? "\n" : ""}
+            </span>
+          ))}
+        </code>
+      </pre>
     </div>
   );
 }
@@ -170,7 +281,8 @@ const Markdown = memo(function Markdown({
   const linkBase = githubUrl(path);
   const preview = content
     .replace(/^---\s*\r?\n[\s\S]*?\r?\n---\s*(?:\r?\n|$)/, "")
-    .replace(/^\s*# [^\r\n]+\r?\n+/, "");
+    .replace(/^\s*# [^\r\n]+\r?\n+/, "")
+    .replace(/^(?:\s*<(?:h1|p)\s+align="center"[^>]*>[\s\S]*?<\/(?:h1|p)>\s*)+/i, "");
 
   return (
     <div className="markdown-body">
@@ -306,6 +418,7 @@ const Markdown = memo(function Markdown({
 function MarkdownDocument({
   content,
   path,
+  tocActions,
   onOpen,
   onOpenGuide,
   onJumpCategory,
@@ -313,6 +426,7 @@ function MarkdownDocument({
 }: {
   content: string;
   path: string;
+  tocActions?: React.ReactNode;
   onOpen: (item: CatalogItem) => void;
   onOpenGuide: (path: GuidePath, hash: string) => void;
   onJumpCategory?: (category: CategoryId) => void;
@@ -320,7 +434,46 @@ function MarkdownDocument({
 }) {
   const headings = useMemo(() => extractHeadings(content), [content]);
   const articleRef = useRef<HTMLElement>(null);
+  const tocRef = useRef<HTMLElement>(null);
   const [activeHeading, setActiveHeading] = useState(headings[0]?.id ?? "");
+  const [readProgress, setReadProgress] = useState(0);
+
+  useEffect(() => {
+    let rafId = 0;
+    const updateProgress = () => {
+      rafId = 0;
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - window.innerHeight;
+      if (max <= 40) {
+        setReadProgress(0);
+        return;
+      }
+      setReadProgress(Math.min(100, Math.max(0, (window.scrollY / max) * 100)));
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateProgress);
+    };
+    updateProgress();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [content]);
+
+  useEffect(() => {
+    const toc = tocRef.current;
+    if (!toc || !activeHeading) return;
+    const activeEl = toc.querySelector<HTMLElement>('a[aria-current="location"]');
+    if (!activeEl) return;
+    const tocRect = toc.getBoundingClientRect();
+    const elRect = activeEl.getBoundingClientRect();
+    if (elRect.top < tocRect.top + 24 || elRect.bottom > tocRect.bottom - 24) {
+      activeEl.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeHeading]);
 
   useEffect(() => {
     const article = articleRef.current;
@@ -350,20 +503,6 @@ function MarkdownDocument({
     };
   }, [content, headings]);
 
-  useEffect(() => {
-    function restoreAnchor() {
-      const id = decodeURIComponent(window.location.hash.slice(1));
-      if (!id) return;
-      setActiveHeading(id);
-      document.getElementById(id)?.scrollIntoView({
-        behavior: "instant",
-        block: "start",
-      });
-    }
-    window.addEventListener("popstate", restoreAnchor);
-    return () => window.removeEventListener("popstate", restoreAnchor);
-  }, []);
-
   const links = (
     <nav aria-label="Document sections">
       {headings.map((heading) => (
@@ -374,14 +513,12 @@ function MarkdownDocument({
           onClick={(event) => {
             event.preventDefault();
             setActiveHeading(heading.id);
-            if (window.location.hash !== `#${heading.id}`)
-              window.history.pushState(null, "", `#${heading.id}`);
             const section = document.getElementById(heading.id);
             const drawer = event.currentTarget.closest("details");
             if (drawer) drawer.open = false;
             section?.focus({ preventScroll: true });
             section?.scrollIntoView({
-              behavior: "instant",
+              behavior: "smooth",
               block: "start",
             });
           }}
@@ -393,32 +530,49 @@ function MarkdownDocument({
   );
 
   return (
-    <div className="document-layout">
-      {headings.length > 0 && (
-        <details className="document-toc-mobile">
-          <summary>
-            On this page <span>{headings.length} sections</span>
-          </summary>
-          {links}
-        </details>
-      )}
-      <article className="document-article" ref={articleRef}>
-        <Markdown
-          content={content}
-          path={path}
-          onOpen={onOpen}
-          onOpenGuide={onOpenGuide}
-          onJumpCategory={onJumpCategory}
-          onOpenPlaybooks={onOpenPlaybooks}
+    <>
+      <div className="reading-progress-track" aria-hidden="true">
+        <div
+          className="reading-progress-fill"
+          style={{ width: `${readProgress}%` }}
         />
-      </article>
-      {headings.length > 0 && (
-        <aside className="document-toc" aria-label="On this page">
-          <p>On this page</p>
-          {links}
-        </aside>
-      )}
-    </div>
+      </div>
+      <div className="document-layout">
+        {headings.length > 0 && (
+          <details className="document-toc-mobile">
+            <summary>
+              On this page <span>{headings.length} sections</span>
+            </summary>
+            {links}
+          </details>
+        )}
+        <article className="document-article" ref={articleRef}>
+          <Markdown
+            content={content}
+            path={path}
+            onOpen={onOpen}
+            onOpenGuide={onOpenGuide}
+            onJumpCategory={onJumpCategory}
+            onOpenPlaybooks={onOpenPlaybooks}
+          />
+        </article>
+        {(headings.length > 0 || tocActions) && (
+          <aside
+            className="document-toc"
+            ref={tocRef}
+            aria-label="On this page"
+          >
+            {headings.length > 0 && (
+              <>
+                <p>On this page</p>
+                {links}
+              </>
+            )}
+            {tocActions && <div className="toc-quick-actions">{tocActions}</div>}
+          </aside>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -456,6 +610,7 @@ function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [highlightedPlaybook, setHighlightedPlaybook] = useState<string | null>(null);
+  const [recentPaths, setRecentPaths] = useState<string[]>(loadRecentPaths);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(null);
 
   useEffect(() => {
@@ -471,7 +626,19 @@ function App() {
   const mobileMenuBtnRef = useRef<HTMLButtonElement>(null);
   const mobileSheetRef = useRef<HTMLDivElement>(null);
   const pendingGuideAnchor = useRef("");
+  const catalogScrollY = useRef(0);
+  const chordGActive = useRef(false);
+  const chordTimer = useRef<number | undefined>(undefined);
   const toastTimer = useRef<number | undefined>(undefined);
+
+  const pushRouteHash = useCallback((nextHash: string, replace = false) => {
+    if (window.location.hash === nextHash) return;
+    if (replace) {
+      window.history.replaceState(null, "", nextHash);
+    } else {
+      window.history.pushState(null, "", nextHash);
+    }
+  }, []);
 
   const showToast = useCallback((text: string, isError = false) => {
     window.clearTimeout(toastTimer.current);
@@ -486,42 +653,65 @@ function App() {
   }, []);
 
   const navigateSection = useCallback(
-    (next: TopSection, options?: { category?: CategoryId | "all"; guide?: GuidePath }) => {
-      if (window.location.hash) {
-        window.history.replaceState(
-          window.history.state,
-          "",
-          `${window.location.pathname}${window.location.search}`,
-        );
-      }
+    (
+      next: TopSection,
+      options?: {
+        category?: CategoryId | "all";
+        guide?: GuidePath;
+        playbookId?: string;
+        installProfile?: string;
+        skipHash?: boolean;
+      },
+    ) => {
       selectionRequest.current += 1;
       setSection(next);
       setSelected(null);
       setSelectedContent(null);
       setContentError("");
       setMobileMenuOpen(false);
+      const nextCategory = options?.category ?? catalogCategory;
+      const nextGuide = options?.guide ?? activeGuide;
       if (options?.category !== undefined) setCatalogCategory(options.category);
       if (options?.guide) setActiveGuide(options.guide);
-      if (next !== "playbooks") setHighlightedPlaybook(null);
+      if (options?.installProfile) setInstallProfile(options.installProfile);
+      if (next === "playbooks") {
+        setHighlightedPlaybook(options?.playbookId ?? null);
+      } else {
+        setHighlightedPlaybook(null);
+      }
+      if (!options?.skipHash) {
+        pushRouteHash(
+          buildHashForRoute({
+            section: next,
+            category: next === "catalog" ? nextCategory : undefined,
+            guide: next === "guides" ? nextGuide : undefined,
+            playbookId: next === "playbooks" ? options?.playbookId : undefined,
+            installProfile:
+              next === "install"
+                ? (options?.installProfile ?? installProfile)
+                : undefined,
+          }),
+        );
+      }
       focusMain();
       window.scrollTo({ top: 0, behavior: "instant" });
     },
-    [focusMain],
+    [activeGuide, catalogCategory, focusMain, installProfile, pushRouteHash],
   );
 
   const openGuide = useCallback(
     (path: GuidePath, hash = "") => {
       pendingGuideAnchor.current = hash;
       navigateSection("guides", { guide: path });
-      if (hash) {
-        window.history.pushState({ guide: path }, "", `#${hash}`);
-      }
     },
     [navigateSection],
   );
 
   const openItem = useCallback(
-    async (item: CatalogItem) => {
+    async (item: CatalogItem, options?: { skipHash?: boolean }) => {
+      if (section === "catalog" && !selected) {
+        catalogScrollY.current = window.scrollY;
+      }
       const requestId = ++selectionRequest.current;
       setSection("catalog");
       setCatalogCategory(item.category);
@@ -529,6 +719,12 @@ function App() {
       setSelectedContent(null);
       setContentError("");
       setMobileMenuOpen(false);
+      setRecentPaths((prev) => recordRecentPath(prev, item.path));
+      if (!options?.skipHash) {
+        pushRouteHash(
+          buildHashForRoute({ section: "catalog", itemPath: item.path }),
+        );
+      }
       focusMain();
       window.scrollTo({ top: 0, behavior: "instant" });
       try {
@@ -543,7 +739,7 @@ function App() {
         }
       }
     },
-    [focusMain],
+    [focusMain, pushRouteHash, section, selected],
   );
 
   const openByPath = useCallback(
@@ -587,7 +783,58 @@ function App() {
     [copyText, targetAgent],
   );
 
-  // Global keyboard shortcuts: Cmd/Ctrl+K or "/" opens Command Palette
+  // Sync initial route and browser back/forward from URL hash (#1)
+  useEffect(() => {
+    const applyHashRoute = () => {
+      const parsed = parseRouteFromHash(window.location.hash);
+      if (!parsed) return;
+      if (parsed.section === "catalog" && parsed.itemPath) {
+        const match = catalog.find((item) => item.path === parsed.itemPath);
+        if (match) {
+          void openItem(match, { skipHash: true });
+          return;
+        }
+      }
+      navigateSection(parsed.section, {
+        category: parsed.category,
+        guide: parsed.guide,
+        playbookId: parsed.playbookId,
+        installProfile: parsed.installProfile,
+        skipHash: true,
+      });
+    };
+    applyHashRoute();
+    window.addEventListener("hashchange", applyHashRoute);
+    window.addEventListener("popstate", applyHashRoute);
+    return () => {
+      window.removeEventListener("hashchange", applyHashRoute);
+      window.removeEventListener("popstate", applyHashRoute);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Dynamic document.title per view / item (#3)
+  useEffect(() => {
+    if (section === "catalog" && selected) {
+      document.title = `${selected.title} · emiStack`;
+    } else if (section === "catalog") {
+      const label =
+        catalogCategory === "all"
+          ? "Catalog"
+          : categoryTitles[catalogCategory];
+      document.title = `${label} · emiStack`;
+    } else if (section === "playbooks") {
+      document.title = "Playbooks · emiStack";
+    } else if (section === "install") {
+      document.title = "Install skills · emiStack";
+    } else if (section === "guides") {
+      document.title = `${activeGuide} · emiStack`;
+    } else {
+      document.title = "emiStack · Reusable workflows for shipping with AI";
+    }
+  }, [section, selected, catalogCategory, activeGuide]);
+
+  // Global keyboard shortcuts: Cmd/Ctrl+K, "/", and g + o/c/p/i/g chords (#5)
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
@@ -619,11 +866,51 @@ function App() {
       if (event.key === "Escape" && mobileMenuOpen) {
         setMobileMenuOpen(false);
         mobileMenuBtnRef.current?.focus();
+        return;
+      }
+
+      if (
+        !typing &&
+        !paletteOpen &&
+        !mobileMenuOpen &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        const key = event.key.toLowerCase();
+        if (chordGActive.current) {
+          chordGActive.current = false;
+          window.clearTimeout(chordTimer.current);
+          if (key === "o") {
+            event.preventDefault();
+            navigateSection("overview");
+          } else if (key === "c") {
+            event.preventDefault();
+            navigateSection("catalog");
+          } else if (key === "p") {
+            event.preventDefault();
+            navigateSection("playbooks");
+          } else if (key === "i") {
+            event.preventDefault();
+            navigateSection("install");
+          } else if (key === "g") {
+            event.preventDefault();
+            navigateSection("guides");
+          }
+          return;
+        }
+        if (key === "g") {
+          chordGActive.current = true;
+          window.clearTimeout(chordTimer.current);
+          chordTimer.current = window.setTimeout(() => {
+            chordGActive.current = false;
+          }, 800);
+        }
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [paletteOpen, mobileMenuOpen]);
+  }, [paletteOpen, mobileMenuOpen, navigateSection]);
 
   // Mobile sheet focus trap & auto-close on desktop resize
   useEffect(() => {
@@ -703,60 +990,77 @@ function App() {
     });
   }, [section, highlightedPlaybook]);
 
-  const navItems: Array<{ id: TopSection; label: string; count?: number }> = [
-    { id: "overview", label: "Overview" },
-    { id: "catalog", label: "Catalog", count: catalog.length },
-    { id: "playbooks", label: "Playbooks", count: playbooks.length },
-    { id: "install", label: "Install" },
-    { id: "guides", label: "Guides" },
+  const [activeExploreChapter, setActiveExploreChapter] = useState("main-flow");
+
+  const sidebarExploreChapters = useMemo(() => {
+    const q = catalogQuery.trim().toLowerCase();
+    const filtered = catalog.filter((item) => {
+      const matchesCat =
+        catalogCategory === "all" || item.category === catalogCategory;
+      const matchesQ =
+        !q ||
+        `${item.title} ${item.description} ${item.path} ${item.category}`
+          .toLowerCase()
+          .includes(q);
+      return matchesCat && matchesQ;
+    });
+    return buildExploreChapters(filtered);
+  }, [catalogCategory, catalogQuery]);
+
+  const jumpExploreSection = useCallback(
+    (elementId: string, chapterId: string) => {
+      setActiveExploreChapter(chapterId);
+      document.getElementById(elementId)?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    },
+    [],
+  );
+
+  const cycleTargetAgent = useCallback(() => {
+    const idx = TARGET_AGENTS.indexOf(targetAgent);
+    const next = TARGET_AGENTS[(idx + 1) % TARGET_AGENTS.length];
+    setTargetAgent(next);
+    showToast(`Target agent: ${next}`);
+  }, [showToast, targetAgent]);
+
+  const navItems: Array<{
+    id: TopSection;
+    label: string;
+    icon: typeof Sparkles;
+    count?: number;
+  }> = [
+    { id: "overview", label: "Overview", icon: Sparkles },
+    { id: "catalog", label: "Explore", icon: Layers3, count: catalog.length },
+    { id: "playbooks", label: "Playbooks", icon: Route, count: playbooks.length },
+    { id: "install", label: "Install", icon: PackagePlus },
+    { id: "guides", label: "Guides", icon: BookOpen },
+  ];
+
+  const guideLinks: Array<{ path: GuidePath; label: string }> = [
+    { path: "WORKFLOWS.md", label: "WORKFLOWS.md" },
+    { path: "README.md", label: "README.md" },
+    { path: "AGENTS.md", label: "AGENTS.md" },
   ];
 
   return (
-    <div className="app-root">
+    <div className="app-root app-shell">
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
 
-      <header className="site-header">
-        <div className="header-inner">
-          <button
-            className="brand-button"
-            aria-label="emiStack home"
-            onClick={() => navigateSection("overview")}
-          >
-            <img className="brand-mark" src="/emiStack/logo-mark.svg" alt="" />
-          </button>
-
-          <nav className="top-nav" aria-label="Primary navigation">
-            {navItems.map((item) => {
-              const isActive = section === item.id;
-              return (
-                <button
-                  key={item.id}
-                  className={`top-nav-link ${isActive ? "top-nav-active" : ""}`}
-                  aria-current={isActive ? "page" : undefined}
-                  onClick={() => navigateSection(item.id)}
-                >
-                  <span>{item.label}</span>
-                  {item.count !== undefined && (
-                    <span className="top-nav-count">{item.count}</span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="header-actions">
+      <aside className="site-sidebar" aria-label="Primary sidebar">
+        <div className="sidebar-top">
+          <div className="sidebar-brand-row">
             <button
-              className="cmd-trigger"
-              onClick={() => setPaletteOpen(true)}
-              aria-label="Search emiStack (Command K or Slash)"
+              className="brand-button"
+              aria-label="emiStack home"
+              onClick={() => navigateSection("overview")}
             >
-              <Search size={14} aria-hidden="true" />
-              <span className="cmd-trigger-label">Search</span>
-              <kbd>⌘K</kbd>
+              <img className="brand-mark" src="/emiStack/logo-mark.svg" alt="" />
+              <span className="brand-wordmark">emiStack</span>
             </button>
-
             <a
               className="header-icon-btn"
               href={repository}
@@ -765,9 +1069,177 @@ function App() {
               aria-label="View emiStack on GitHub"
               title="GitHub repository"
             >
-              <Github size={17} />
+              <Github size={16} />
             </a>
+          </div>
 
+          <button
+            className="sidebar-search-btn"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Search emiStack (Command K or Slash)"
+          >
+            <Search size={14} aria-hidden="true" />
+            <span>Search</span>
+            <kbd>⌘K</kbd>
+          </button>
+        </div>
+
+        <nav className="sidebar-scroll" aria-label="Primary navigation">
+          <div className="sidebar-nav-group">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = section === item.id;
+              return (
+                <div key={item.id} className="sidebar-nav-block">
+                  <button
+                    className={`sidebar-nav-btn ${isActive ? "sidebar-nav-active" : ""}`}
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => navigateSection(item.id)}
+                  >
+                    <Icon size={15} className="sidebar-nav-icon" aria-hidden="true" />
+                    <span className="sidebar-nav-label">{item.label}</span>
+                    {item.count !== undefined && (
+                      <span className="sidebar-nav-count">{item.count}</span>
+                    )}
+                  </button>
+
+                  {item.id === "catalog" &&
+                    section === "catalog" &&
+                    !selected &&
+                    sidebarExploreChapters.length > 0 && (
+                      <div
+                        className="sidebar-subnav"
+                        aria-label="Explore chapters"
+                      >
+                        {sidebarExploreChapters.map((chapter) => {
+                          const activeSub =
+                            activeExploreChapter === chapter.id;
+                          return (
+                            <button
+                              key={chapter.id}
+                              type="button"
+                              className={`sidebar-subnav-btn ${activeSub ? "sidebar-subnav-active" : ""}`}
+                              aria-current={activeSub ? "location" : undefined}
+                              onClick={() =>
+                                jumpExploreSection(
+                                  `explore-${chapter.id}`,
+                                  chapter.id,
+                                )
+                              }
+                            >
+                              <span className="sidebar-subnav-num">
+                                {chapter.number}
+                              </span>
+                              <span className="sidebar-subnav-text">
+                                {chapter.title}
+                              </span>
+                            </button>
+                          );
+                        })}
+                        {!catalogQuery.trim() && (
+                          <button
+                            type="button"
+                            className={`sidebar-subnav-btn ${activeExploreChapter === "how-it-works" ? "sidebar-subnav-active" : ""}`}
+                            aria-current={
+                              activeExploreChapter === "how-it-works"
+                                ? "location"
+                                : undefined
+                            }
+                            onClick={() =>
+                              jumpExploreSection(
+                                "explore-how-it-works",
+                                "how-it-works",
+                              )
+                            }
+                          >
+                            <span className="sidebar-subnav-num">·</span>
+                            <span className="sidebar-subnav-text">
+                              How it works
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                  {item.id === "guides" && section === "guides" && (
+                    <div className="sidebar-subnav" aria-label="Guide files">
+                      {guideLinks.map((g) => {
+                        const activeSub = activeGuide === g.path;
+                        return (
+                          <button
+                            key={g.path}
+                            type="button"
+                            className={`sidebar-subnav-btn ${activeSub ? "sidebar-subnav-active" : ""}`}
+                            aria-current={activeSub ? "page" : undefined}
+                            onClick={() => {
+                              setActiveGuide(g.path);
+                              pushRouteHash(
+                                buildHashForRoute({
+                                  section: "guides",
+                                  guide: g.path,
+                                }),
+                              );
+                            }}
+                          >
+                            <span className="sidebar-subnav-text">
+                              {g.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </nav>
+
+        <div className="sidebar-footer">
+          <WaterHorizon variant="mini" />
+          <button
+            type="button"
+            className="sidebar-agent-btn"
+            title="Active target agent for CLI commands — click to switch"
+            aria-label={`Active target agent: ${targetAgent}. Click to switch.`}
+            onClick={cycleTargetAgent}
+          >
+            <span className="sidebar-agent-left">
+              <span className="header-agent-dot" aria-hidden="true" />
+              <span className="sidebar-agent-kicker">Agent</span>
+            </span>
+            <span className="sidebar-agent-val">{targetAgent}</span>
+          </button>
+        </div>
+      </aside>
+
+      <div className="app-content">
+        <header className="mobile-topbar">
+          <button
+            className="brand-button"
+            aria-label="emiStack home"
+            onClick={() => navigateSection("overview")}
+          >
+            <img className="brand-mark" src="/emiStack/logo-mark.svg" alt="" />
+            <span className="brand-wordmark">emiStack</span>
+          </button>
+          <div className="header-actions">
+            <button
+              className="cmd-trigger"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Search emiStack"
+            >
+              <Search size={15} aria-hidden="true" />
+            </button>
+            <a
+              className="header-icon-btn"
+              href={repository}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="View emiStack on GitHub"
+            >
+              <Github size={16} />
+            </a>
             <button
               ref={mobileMenuBtnRef}
               className="header-icon-btn mobile-menu-btn"
@@ -779,186 +1251,212 @@ function App() {
               {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {mobileMenuOpen && (
-        <div
-          className="mobile-sheet-backdrop"
-          onClick={() => setMobileMenuOpen(false)}
-        >
+        {mobileMenuOpen && (
           <div
-            ref={mobileSheetRef}
-            id="mobile-nav-sheet"
-            className="mobile-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Mobile navigation"
-            onClick={(e) => e.stopPropagation()}
+            className="mobile-sheet-backdrop"
+            onClick={() => setMobileMenuOpen(false)}
           >
-            <div className="mobile-sheet-group">
-              {navItems.map((item) => (
-                <button
-                  key={item.id}
-                  className={`mobile-sheet-link ${section === item.id ? "mobile-sheet-active" : ""}`}
-                  onClick={() => navigateSection(item.id)}
-                >
-                  <span>{item.label}</span>
-                  {item.count !== undefined && (
-                    <span className="nav-count">{item.count}</span>
-                  )}
-                </button>
-              ))}
-            </div>
-            <div className="mobile-sheet-divider" />
-            <div className="mobile-sheet-label">CATALOG CATEGORIES</div>
-            <div className="mobile-sheet-group">
-              {categories.map((cat) => {
-                const Icon = categoryIcons[cat];
-                return (
+            <div
+              ref={mobileSheetRef}
+              id="mobile-nav-sheet"
+              className="mobile-sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Mobile navigation"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mobile-sheet-group">
+                {navItems.map((item) => (
                   <button
-                    key={cat}
-                    className="mobile-sheet-sublink"
-                    onClick={() =>
-                      navigateSection("catalog", { category: cat })
-                    }
+                    key={item.id}
+                    className={`mobile-sheet-link ${section === item.id ? "mobile-sheet-active" : ""}`}
+                    onClick={() => navigateSection(item.id)}
                   >
-                    <Icon size={15} aria-hidden="true" />
-                    <span>{categoryTitles[cat]}</span>
-                    <span className="nav-count">{categoryCounts[cat]}</span>
+                    <span>{item.label}</span>
+                    {item.count !== undefined && (
+                      <span className="nav-count">{item.count}</span>
+                    )}
                   </button>
-                );
-              })}
+                ))}
+              </div>
+              <div className="mobile-sheet-divider" />
+              <div className="mobile-sheet-label">EXPLORE CATEGORIES</div>
+              <div className="mobile-sheet-group">
+                {categories.map((cat) => {
+                  const Icon = categoryIcons[cat];
+                  return (
+                    <button
+                      key={cat}
+                      className="mobile-sheet-sublink"
+                      onClick={() =>
+                        navigateSection("catalog", { category: cat })
+                      }
+                    >
+                      <Icon size={15} aria-hidden="true" />
+                      <span>{categoryTitles[cat]}</span>
+                      <span className="nav-count">{categoryCounts[cat]}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </div>
-      )}
-
-      <main
-        ref={mainRef}
-        id="main-content"
-        tabIndex={-1}
-        className="site-main"
-      >
-        {section === "overview" && (
-          <OverviewView
-            targetAgent={targetAgent}
-            onTargetAgent={setTargetAgent}
-            onNavigate={navigateSection}
-            onCopyText={copyText}
-            onOpenPlaybook={(id) => {
-              setHighlightedPlaybook(id);
-              setSection("playbooks");
-            }}
-            onOpenInstallProfile={(profile) => {
-              setInstallProfile(profile);
-              navigateSection("install");
-            }}
-            onOpenPalette={() => setPaletteOpen(true)}
-          />
         )}
 
-        {section === "catalog" && !selected && (
-          <CatalogView
-            category={catalogCategory}
-            onCategory={setCatalogCategory}
-            query={catalogQuery}
-            onQuery={setCatalogQuery}
-            onOpen={openItem}
-            onCopyMarkdown={copyItemMarkdown}
-            onCopyCli={copySkillCli}
-          />
-        )}
+        <main
+          ref={mainRef}
+          id="main-content"
+          tabIndex={-1}
+          className="site-main"
+        >
+          {section === "overview" && (
+            <OverviewView
+              targetAgent={targetAgent}
+              onTargetAgent={setTargetAgent}
+              onNavigate={navigateSection}
+              onCopyText={copyText}
+              onOpenPath={openByPath}
+              onOpenPlaybook={(id) => {
+                navigateSection("playbooks", { playbookId: id });
+              }}
+              onOpenInstallProfile={(profile) => {
+                navigateSection("install", { installProfile: profile });
+              }}
+            />
+          )}
 
-        {section === "catalog" && selected && (
-          <ReaderView
-            item={selected}
-            targetAgent={targetAgent}
-            content={selectedContent}
-            error={contentError}
-            onBack={() => {
-              setSelected(null);
-              focusMain();
-            }}
-            onOpen={openItem}
-            onOpenGuide={openGuide}
-            onOpenPlaybook={(id) => {
-              setHighlightedPlaybook(id);
-              setSection("playbooks");
-              setSelected(null);
-            }}
-            onCopyMarkdown={copyItemMarkdown}
-            onCopyCli={copySkillCli}
-          />
-        )}
+          {section === "catalog" && !selected && (
+            <CatalogView
+              category={catalogCategory}
+              targetAgent={targetAgent}
+              onCategory={(cat) => {
+                setCatalogCategory(cat);
+                pushRouteHash(
+                  buildHashForRoute({ section: "catalog", category: cat }),
+                );
+              }}
+              query={catalogQuery}
+              onQuery={setCatalogQuery}
+              onOpen={openItem}
+              onOpenInstall={() => navigateSection("install")}
+              onActiveChapterChange={setActiveExploreChapter}
+              onCopyMarkdown={copyItemMarkdown}
+              onCopyCli={copySkillCli}
+            />
+          )}
 
-        {section === "playbooks" && (
-          <PlaybooksView
-            highlightedId={highlightedPlaybook}
-            onOpenPath={openByPath}
-            onOpenWorkflows={() => openGuide("WORKFLOWS.md")}
-            onCopyKickoff={(title, prompt) =>
-              void copyText(prompt, `Copied kickoff prompt · ${title}`)
-            }
-          />
-        )}
+          {section === "catalog" && selected && (
+            <ReaderView
+              item={selected}
+              targetAgent={targetAgent}
+              content={selectedContent}
+              error={contentError}
+              onBack={() => {
+                setSelected(null);
+                pushRouteHash(
+                  buildHashForRoute({
+                    section: "catalog",
+                    category: catalogCategory,
+                  }),
+                );
+                focusMain();
+                requestAnimationFrame(() => {
+                  window.scrollTo({
+                    top: catalogScrollY.current,
+                    behavior: "instant",
+                  });
+                });
+              }}
+              onOpen={openItem}
+              onOpenGuide={openGuide}
+              onOpenPlaybook={(id) => {
+                navigateSection("playbooks", { playbookId: id });
+              }}
+              onCopyMarkdown={copyItemMarkdown}
+              onCopyCli={copySkillCli}
+            />
+          )}
 
-        {section === "install" && (
-          <InstallView
-            targetAgent={targetAgent}
-            onTargetAgent={setTargetAgent}
-            initialProfile={installProfile}
-            onOpenCatalogCategory={(cat) => navigateSection("catalog", { category: cat })}
-            onCopyCommand={(cmd) => void copyText(cmd, "Install command copied")}
-          />
-        )}
+          {section === "playbooks" && (
+            <PlaybooksView
+              targetAgent={targetAgent}
+              highlightedId={highlightedPlaybook}
+              onOpenPath={openByPath}
+              onOpenWorkflows={() => openGuide("WORKFLOWS.md")}
+              onCopyKickoff={(title, prompt) =>
+                void copyText(prompt, `Copied kickoff prompt · ${title}`)
+              }
+              onCopyCli={(cmd, title) =>
+                void copyText(cmd, `Copied ${targetAgent} CLI · ${title}`)
+              }
+            />
+          )}
 
-        {section === "guides" && (
-          <GuidesView
-            activeGuide={activeGuide}
-            onSelectGuide={(g) => setActiveGuide(g)}
-            content={guideContents[activeGuide] ?? null}
-            error={guideError}
-            onOpen={openItem}
-            onOpenGuide={openGuide}
-            onJumpCategory={(cat) => navigateSection("catalog", { category: cat })}
-            onOpenPlaybooks={() => navigateSection("playbooks")}
-          />
-        )}
-      </main>
+          {section === "install" && (
+            <InstallView
+              targetAgent={targetAgent}
+              onTargetAgent={setTargetAgent}
+              initialProfile={installProfile}
+              onOpenCatalogCategory={(cat) =>
+                navigateSection("catalog", { category: cat })
+              }
+              onCopyCommand={(cmd) => void copyText(cmd, "Install command copied")}
+            />
+          )}
 
-      <footer className="site-footer">
-        <div className="footer-inner">
-          <span>emiStack · Canonical configuration lives in Git</span>
-          <div className="footer-links">
-            <button
-              className="footer-link-btn"
-              onClick={() => openGuide("AGENTS.md")}
-            >
-              AGENTS.md
-            </button>
-            <button
-              className="footer-link-btn"
-              onClick={() => openGuide("README.md")}
-            >
-              README
-            </button>
-            <a href={`${repository}/tree/main`} target="_blank" rel="noreferrer">
-              Source <ArrowRight size={12} />
-            </a>
+          {section === "guides" && (
+            <GuidesView
+              activeGuide={activeGuide}
+              onSelectGuide={(g) => {
+                setActiveGuide(g);
+                pushRouteHash(buildHashForRoute({ section: "guides", guide: g }));
+              }}
+              content={guideContents[activeGuide] ?? null}
+              error={guideError}
+              onOpen={openItem}
+              onOpenGuide={openGuide}
+              onJumpCategory={(cat) =>
+                navigateSection("catalog", { category: cat })
+              }
+              onOpenPlaybooks={() => navigateSection("playbooks")}
+            />
+          )}
+        </main>
+
+        <footer className="site-footer">
+          <div className="footer-inner">
+            <span>emiStack · Canonical configuration lives in Git</span>
+            <div className="footer-links">
+              <button
+                className="footer-link-btn"
+                onClick={() => openGuide("AGENTS.md")}
+              >
+                AGENTS.md
+              </button>
+              <button
+                className="footer-link-btn"
+                onClick={() => openGuide("README.md")}
+              >
+                README
+              </button>
+              <a href={`${repository}/tree/main`} target="_blank" rel="noreferrer">
+                Source <ArrowRight size={12} />
+              </a>
+            </div>
           </div>
-        </div>
-      </footer>
+        </footer>
+      </div>
 
       <CommandPalette
         open={paletteOpen}
         targetAgent={targetAgent}
+        recentPaths={recentPaths}
         onClose={() => setPaletteOpen(false)}
         onSelectCatalogItem={(item) => void openItem(item)}
         onSelectPlaybook={(id) => {
-          setHighlightedPlaybook(id);
-          setSection("playbooks");
-          setSelected(null);
+          navigateSection("playbooks", { playbookId: id });
         }}
         onSelectGuide={(path) => openGuide(path)}
         onNavigateBundle={() => navigateSection("install")}
@@ -983,9 +1481,9 @@ function OverviewView({
   onTargetAgent,
   onNavigate,
   onCopyText,
+  onOpenPath,
   onOpenPlaybook,
   onOpenInstallProfile,
-  onOpenPalette,
 }: {
   targetAgent: TargetAgent;
   onTargetAgent: (agent: TargetAgent) => void;
@@ -994,11 +1492,14 @@ function OverviewView({
     options?: { category?: CategoryId | "all"; guide?: GuidePath },
   ) => void;
   onCopyText: (text: string, label: string) => Promise<void>;
+  onOpenPath: (path: string) => void;
   onOpenPlaybook: (id: string) => void;
   onOpenInstallProfile: (profile: string) => void;
-  onOpenPalette: () => void;
 }) {
   const [copiedQuick, setCopiedQuick] = useState(false);
+  const [multilineQuick, setMultilineQuick] = useState(false);
+  const [activeStarterId, setActiveStarterId] = useState<string>(starterWorkflows[0].id);
+  const [copiedStage, setCopiedStage] = useState(false);
 
   const coreSkills = skillProfiles.core?.skills ?? [];
   const quickCommand = useMemo(() => {
@@ -1006,18 +1507,46 @@ function OverviewView({
     return `npx skills add ${toolkitRepoSlug} -g -a ${targetAgent} ${flags} -y`;
   }, [coreSkills, targetAgent]);
 
-  const featuredPlaybooks = useMemo(
-    () =>
-      featuredPlaybookIds
-        .map((id) => playbooks.find((p) => p.id === id))
-        .filter((p): p is (typeof playbooks)[number] => Boolean(p)),
-    [],
-  );
+  const quickCommandDisplay = useMemo(() => {
+    if (!multilineQuick) return quickCommand;
+    return [
+      `npx skills add ${toolkitRepoSlug} \\`,
+      `  -g -a ${targetAgent} \\`,
+      ...coreSkills.map((s) => `  -s ${s} \\`),
+      `  -y`,
+    ].join("\n");
+  }, [coreSkills, multilineQuick, quickCommand, targetAgent]);
+
+  const activeStarter =
+    starterWorkflows.find((item) => item.id === activeStarterId) ??
+    starterWorkflows[0];
+  const activePlaybook =
+    activeStarter.kind === "playbook"
+      ? playbooks.find((p) => p.id === activeStarter.playbookId) ?? null
+      : null;
+  const activeProfile =
+    activeStarter.kind === "profile"
+      ? skillProfiles[activeStarter.profileKey] ?? null
+      : null;
+  const activeProfileCommand = useMemo(() => {
+    if (!activeProfile) return "";
+    const flags = activeProfile.skills.map((s) => `-s ${s}`).join(" ");
+    return `npx skills add ${toolkitRepoSlug} -g -a ${targetAgent} ${flags} -y`;
+  }, [activeProfile, targetAgent]);
 
   async function handleQuickCopy() {
-    await onCopyText(quickCommand, `Copied core ${targetAgent} install command`);
+    await onCopyText(
+      quickCommandDisplay,
+      `Copied core ${targetAgent} install command`,
+    );
     setCopiedQuick(true);
     window.setTimeout(() => setCopiedQuick(false), 1800);
+  }
+
+  async function handleStageCopy(text: string, label: string) {
+    await onCopyText(text, label);
+    setCopiedStage(true);
+    window.setTimeout(() => setCopiedStage(false), 1800);
   }
 
   return (
@@ -1025,13 +1554,14 @@ function OverviewView({
       <section className="hero-block">
         <div className="hero-copy">
           <p className="eyebrow">
-            EMISTACK · {catalog.length} MODULES · {playbooks.length} PLAYBOOKS
+            emiStack · {catalog.length} modules · {playbooks.length} playbooks
           </p>
-          <h1>Reusable workflows for shipping with AI.</h1>
+          <h1>
+            Reusable workflows for <em>shipping with AI</em>
+          </h1>
           <p className="hero-lead">
-            A calm, canonical toolkit of skills, agents, rules, templates, and
-            end-to-end playbooks. Find what fits the task, copy it in one click,
-            and get back to building.
+            Canonical skills, agents, rules, templates, and playbooks for coding
+            agents. Browse, inspect, and install from one place.
           </p>
           <div className="hero-cta-row">
             <button
@@ -1046,12 +1576,7 @@ function OverviewView({
               onClick={() => onNavigate("install")}
             >
               <PackagePlus size={15} />
-              <span>Build install bundle</span>
-            </button>
-            <button className="btn-ghost" onClick={onOpenPalette}>
-              <Search size={14} />
-              <span>Quick search</span>
-              <kbd>⌘K</kbd>
+              <span>Install skills</span>
             </button>
           </div>
         </div>
@@ -1065,25 +1590,41 @@ function OverviewView({
             <Terminal size={14} aria-hidden="true" />
             <span>Install the core profile ({coreSkills.length} skills)</span>
           </div>
-          <div className="segmented-mini" role="group" aria-label="Target agent">
-            {(["codex", "claude-code", "cursor", "gemini"] as const).map((a) => (
-              <button
-                key={a}
-                type="button"
-                aria-pressed={targetAgent === a}
-                className={targetAgent === a ? "seg-active" : ""}
-                onClick={() => {
-                  onTargetAgent(a);
-                  setCopiedQuick(false);
-                }}
-              >
-                {a}
-              </button>
-            ))}
+          <div className="quickstart-controls">
+            <button
+              type="button"
+              className="quickstart-wrap-btn"
+              aria-pressed={multilineQuick}
+              onClick={() => setMultilineQuick((v) => !v)}
+            >
+              {multilineQuick ? "1-line" : "Multiline"}
+            </button>
+            <div className="segmented-mini" role="group" aria-label="Target agent">
+              {TARGET_AGENTS.map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  aria-pressed={targetAgent === a}
+                  className={targetAgent === a ? "seg-active" : ""}
+                  onClick={() => {
+                    onTargetAgent(a);
+                    setCopiedQuick(false);
+                  }}
+                >
+                  {a}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
         <div className="quickstart-cmd-row">
-          <code className="quickstart-code">{quickCommand}</code>
+          {multilineQuick ? (
+            <pre className="quickstart-code quickstart-code-multi">
+              {quickCommandDisplay}
+            </pre>
+          ) : (
+            <code className="quickstart-code">{quickCommandDisplay}</code>
+          )}
           <button
             type="button"
             className="btn-copy-inline"
@@ -1131,83 +1672,8 @@ function OverviewView({
       <section className="overview-section">
         <div className="section-bar">
           <div>
-            <h2>Start by goal</h2>
-            <p>New to emiStack? Pick what you are trying to do right now.</p>
-          </div>
-        </div>
-
-        <div className="goal-grid">
-          <button
-            type="button"
-            className="goal-card"
-            onClick={() => onOpenInstallProfile("core")}
-          >
-            <span className="goal-kicker">FIRST-TIME SETUP</span>
-            <h3>Adopt the core setup</h3>
-            <p>
-              Install the 6 daily-driver skills for GitHub flow, planning,
-              debugging, and PR review.
-            </p>
-            <span className="goal-cta">
-              Open core bundle <ArrowRight size={13} />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className="goal-card"
-            onClick={() => onOpenPlaybook("idea-to-shipped")}
-          >
-            <span className="goal-kicker">FEATURE DELIVERY</span>
-            <h3>Go from idea to shipped</h3>
-            <p>
-              Pressure-test requirements, write an implementation plan, build in
-              small commits, and ship a clean PR.
-            </p>
-            <span className="goal-cta">
-              Inspect playbook <ArrowRight size={13} />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className="goal-card"
-            onClick={() => onOpenPlaybook("bug-regression")}
-          >
-            <span className="goal-kicker">DEBUGGING</span>
-            <h3>Debug a stubborn bug</h3>
-            <p>
-              Reproduce first, isolate the root cause with evidence, and lock in
-              a regression test before fixing.
-            </p>
-            <span className="goal-cta">
-              Inspect playbook <ArrowRight size={13} />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className="goal-card"
-            onClick={() => onOpenInstallProfile("review")}
-          >
-            <span className="goal-kicker">CODE QUALITY</span>
-            <h3>Strict PR review & audit</h3>
-            <p>
-              Load the 5-skill review profile for diff triage, security checks,
-              and documentation sync.
-            </p>
-            <span className="goal-cta">
-              Open review bundle <ArrowRight size={13} />
-            </span>
-          </button>
-        </div>
-      </section>
-
-      <section className="overview-section">
-        <div className="section-bar">
-          <div>
-            <h2>Start from a playbook</h2>
-            <p>High-frequency recipes with ready-to-paste kickoff prompts.</p>
+            <h2>Start with a workflow</h2>
+            <p>Pick what you are doing right now to inspect the exact steps or command.</p>
           </div>
           <button
             className="section-link"
@@ -1217,40 +1683,195 @@ function OverviewView({
           </button>
         </div>
 
-        <div className="featured-playbooks-grid">
-          {featuredPlaybooks.map((pb) => (
-            <article key={pb.id} className="featured-pb-card">
-              <div className="featured-pb-meta">
-                <span>{playbookCategoryLabels[pb.category]}</span>
-                <span>{pb.steps.length} steps</span>
-              </div>
-              <h3>{pb.title}</h3>
-              <p>{pb.summary}</p>
-              <div className="featured-pb-actions">
+        <div className="starter-workbench">
+          <div
+            className="starter-rail"
+            role="tablist"
+            aria-label="Starter workflows"
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              event.preventDefault();
+              const curIdx = starterWorkflows.findIndex(
+                (w) => w.id === activeStarter.id,
+              );
+              const delta = event.key === "ArrowDown" ? 1 : -1;
+              const nextIdx =
+                (curIdx + delta + starterWorkflows.length) %
+                starterWorkflows.length;
+              setActiveStarterId(starterWorkflows[nextIdx].id);
+              setCopiedStage(false);
+              const tabs =
+                event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                  '[role="tab"]',
+                );
+              tabs[nextIdx]?.focus();
+            }}
+          >
+            {starterWorkflows.map((wf) => {
+              const selected = wf.id === activeStarter.id;
+              return (
                 <button
+                  key={wf.id}
                   type="button"
-                  className="btn-subtle"
-                  onClick={() =>
-                    void onCopyText(
-                      pb.kickoffPrompt,
-                      `Copied kickoff prompt · ${pb.title}`,
-                    )
-                  }
+                  role="tab"
+                  aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
+                  className={`starter-tab ${selected ? "starter-tab-active" : ""}`}
+                  onClick={() => {
+                    setActiveStarterId(wf.id);
+                    setCopiedStage(false);
+                  }}
                 >
-                  <Copy size={13} /> Copy prompt
+                  <span className="starter-tab-title">{wf.title}</span>
+                  <span className="starter-tab-meta">{wf.meta}</span>
                 </button>
-                <button
-                  type="button"
-                  className="btn-link-quiet"
-                  onClick={() => onOpenPlaybook(pb.id)}
-                >
-                  Inspect route <ArrowRight size={13} />
-                </button>
-              </div>
-            </article>
-          ))}
+              );
+            })}
+          </div>
+
+          <div className="starter-stage" role="tabpanel">
+            {activeStarter.kind === "playbook" && activePlaybook && (
+              <>
+                <div className="starter-stage-head">
+                  <div>
+                    <span className="starter-stage-kicker">
+                      {playbookCategoryLabels[activePlaybook.category]} ·{" "}
+                      {activePlaybook.steps.length} steps
+                    </span>
+                    <h3>{activePlaybook.title}</h3>
+                    <p>{activePlaybook.summary}</p>
+                  </div>
+                </div>
+
+                <div className="starter-stage-block">
+                  <span className="starter-stage-label">Route</span>
+                  <div className="starter-chips">
+                    {activePlaybook.steps.map((step, idx) => (
+                      <span
+                        key={`${activePlaybook.id}-${step.label}-${idx}`}
+                        className="playbook-step-wrap"
+                      >
+                        <button
+                          type="button"
+                          className={`step-chip ${step.optional ? "step-optional" : ""}`}
+                          onClick={() => step.path && onOpenPath(step.path)}
+                          disabled={!step.path}
+                        >
+                          <span className="step-kind">{step.kind}</span>
+                          <span>{step.label}</span>
+                        </button>
+                        {idx < activePlaybook.steps.length - 1 && (
+                          <ArrowRight
+                            size={11}
+                            className="step-arrow"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="starter-stage-block">
+                  <span className="starter-stage-label">Kickoff prompt</span>
+                  <pre className="starter-prompt-box">
+                    <PromptWithPlaceholders prompt={activePlaybook.kickoffPrompt} />
+                  </pre>
+                </div>
+
+                <div className="starter-stage-foot">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() =>
+                      void handleStageCopy(
+                        activePlaybook.kickoffPrompt,
+                        `Copied kickoff prompt · ${activePlaybook.title}`,
+                      )
+                    }
+                  >
+                    {copiedStage ? <Check size={14} /> : <Copy size={14} />}
+                    <span>{copiedStage ? "Copied prompt" : "Copy kickoff prompt"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-link-quiet"
+                    onClick={() => onOpenPlaybook(activePlaybook.id)}
+                  >
+                    Inspect full playbook <ArrowRight size={13} />
+                  </button>
+                </div>
+              </>
+            )}
+
+            {activeStarter.kind === "profile" && activeProfile && (
+              <>
+                <div className="starter-stage-head">
+                  <div>
+                    <span className="starter-stage-kicker">
+                      CLI profile · {activeProfile.skills.length} skills ·{" "}
+                      {targetAgent}
+                    </span>
+                    <h3>{activeStarter.title}</h3>
+                    <p>{activeProfile.description}</p>
+                  </div>
+                </div>
+
+                <div className="starter-stage-block">
+                  <span className="starter-stage-label">Included skills</span>
+                  <div className="starter-chips">
+                    {activeProfile.skills.map((slug) => (
+                      <button
+                        key={slug}
+                        type="button"
+                        className="step-chip"
+                        onClick={() => onOpenPath(`skills/${slug}/SKILL.md`)}
+                      >
+                        <span className="step-kind">skill</span>
+                        <span>{slug}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="starter-stage-block">
+                  <span className="starter-stage-label">Install command</span>
+                  <pre className="starter-prompt-box">{activeProfileCommand}</pre>
+                </div>
+
+                <div className="starter-stage-foot">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() =>
+                      void handleStageCopy(
+                        activeProfileCommand,
+                        `Copied ${activeStarter.profileKey} ${targetAgent} command`,
+                      )
+                    }
+                  >
+                    {copiedStage ? <Check size={14} /> : <Copy size={14} />}
+                    <span>
+                      {copiedStage
+                        ? "Copied command"
+                        : `Copy ${targetAgent} command`}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-link-quiet"
+                    onClick={() => onOpenInstallProfile(activeStarter.profileKey)}
+                  >
+                    Customize in Install <ArrowRight size={13} />
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </section>
+
+      <WaterHorizon variant="subtle" />
 
       <section className="overview-section">
         <div className="section-bar">
@@ -1269,28 +1890,47 @@ function OverviewView({
         <div className="editorial-list">
           {categories.map((cat) => {
             const Icon = categoryIcons[cat];
+            const quickItems = (featuredCategoryPaths[cat] ?? [])
+              .map((p) => catalog.find((item) => item.path === p))
+              .filter((item): item is CatalogItem => Boolean(item));
             return (
-              <button
-                key={cat}
-                className="editorial-row"
-                onClick={() => onNavigate("catalog", { category: cat })}
-              >
-                <span className="editorial-row-icon">
-                  <Icon size={17} aria-hidden="true" />
-                </span>
-                <span className="editorial-row-copy">
-                  <strong>{categoryTitles[cat]}</strong>
-                  <span>{categorySummaries[cat]}</span>
-                </span>
-                <span className="editorial-row-count">
-                  {String(categoryCounts[cat]).padStart(2, "0")}
-                </span>
-                <ChevronRight
-                  size={15}
-                  className="editorial-row-arrow"
-                  aria-hidden="true"
-                />
-              </button>
+              <div key={cat} className="editorial-row-wrap">
+                <button
+                  type="button"
+                  className="editorial-row"
+                  onClick={() => onNavigate("catalog", { category: cat })}
+                >
+                  <span className="editorial-row-icon">
+                    <Icon size={17} aria-hidden="true" />
+                  </span>
+                  <span className="editorial-row-copy">
+                    <strong>{categoryTitles[cat]}</strong>
+                    <span>{categorySummaries[cat]}</span>
+                  </span>
+                  <span className="editorial-row-count">
+                    {String(categoryCounts[cat]).padStart(2, "0")}
+                  </span>
+                  <ChevronRight
+                    size={15}
+                    className="editorial-row-arrow"
+                    aria-hidden="true"
+                  />
+                </button>
+                {quickItems.length > 0 && (
+                  <div className="editorial-row-chips">
+                    {quickItems.map((qi) => (
+                      <button
+                        key={qi.id}
+                        type="button"
+                        className="editorial-quick-chip"
+                        onClick={() => onOpenPath(qi.path)}
+                      >
+                        {qi.skillSlug ?? qi.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
@@ -1301,18 +1941,24 @@ function OverviewView({
 
 function CatalogView({
   category,
+  targetAgent,
   onCategory,
   query,
   onQuery,
   onOpen,
+  onOpenInstall,
+  onActiveChapterChange,
   onCopyMarkdown,
   onCopyCli,
 }: {
   category: CategoryId | "all";
+  targetAgent: TargetAgent;
   onCategory: (cat: CategoryId | "all") => void;
   query: string;
   onQuery: (q: string) => void;
   onOpen: (item: CatalogItem) => void;
+  onOpenInstall: () => void;
+  onActiveChapterChange: (id: string) => void;
   onCopyMarkdown: (item: CatalogItem) => void;
   onCopyCli: (slug: string) => void;
 }) {
@@ -1329,24 +1975,60 @@ function CatalogView({
     });
   }, [category, query]);
 
+  const chapters = useMemo(() => buildExploreChapters(items), [items]);
+  const showExplainer = !query.trim();
+
+  useEffect(() => {
+    if (!chapters.length) return;
+    onActiveChapterChange(chapters[0].id);
+    const ids = [
+      ...chapters.map((c) => `explore-${c.id}`),
+      ...(showExplainer ? ["explore-how-it-works"] : []),
+    ];
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) {
+          onActiveChapterChange(visible[0].target.id.replace(/^explore-/, ""));
+        }
+      },
+      { rootMargin: "-48px 0px -68% 0px", threshold: 0 },
+    );
+    ids.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, [chapters, showExplainer, onActiveChapterChange]);
+
   return (
-    <div className="page-container">
-      <div className="view-header">
+    <div className="page-container explore-page">
+      <div className="view-header explore-header">
         <div className="view-header-top">
           <div>
-            <p className="eyebrow">CATALOG</p>
-            <h1>
-              {category === "all" ? "All components" : categoryTitles[category]}
+            <p className="eyebrow">
+              EXPLORE · {catalog.length} CANONICAL MODULES
+            </p>
+            <h1 className="explore-title">
+              {category === "all" ? (
+                <>
+                  Grouped by <em>when you reach for them</em>
+                </>
+              ) : (
+                categoryTitles[category]
+              )}
             </h1>
             <p className="view-lead">
               {category === "all"
-                ? "Skills, agents, rules, templates, and project instructions. Click to read or copy directly."
+                ? "Most people start with the main flow, then pull in shaping, auditing, or repo guardrails as needed. Click any module to read or copy its canonical file."
                 : categorySummaries[category]}
             </p>
           </div>
           <span className="metric-counter">
             {String(items.length).padStart(2, "0")}
-            <small>items</small>
+            <small>modules</small>
           </span>
         </div>
 
@@ -1356,8 +2038,8 @@ function CatalogView({
             <input
               value={query}
               onChange={(e) => onQuery(e.target.value)}
-              placeholder={`Filter ${category === "all" ? "all components" : categoryTitles[category].toLowerCase()} by name, topic, or path…`}
-              aria-label="Filter catalog"
+              placeholder={`Filter ${category === "all" ? "skills, agents, rules, templates, presets" : categoryTitles[category].toLowerCase()} by name, topic, or path…`}
+              aria-label="Filter explore modules"
             />
             {query && (
               <button
@@ -1370,7 +2052,7 @@ function CatalogView({
             )}
           </div>
 
-          <div className="pill-row" role="tablist" aria-label="Catalog categories">
+          <div className="pill-row" role="tablist" aria-label="Explore categories">
             <button
               role="tab"
               aria-selected={category === "all"}
@@ -1394,72 +2076,188 @@ function CatalogView({
         </div>
       </div>
 
-      {items.length ? (
-        <div className="catalog-list">
-          {items.map((item) => {
-            const Icon = categoryIcons[item.category];
-            return (
-              <div
-                key={item.id}
-                className="catalog-item-card"
-                role="button"
-                tabIndex={0}
-                onClick={() => onOpen(item)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onOpen(item);
-                  }
-                }}
-              >
-                <div className="catalog-item-head">
-                  <span className="catalog-item-badge">
-                    <Icon size={13} aria-hidden="true" />
-                    {categoryTitles[item.category]}
-                  </span>
-                  <span className="catalog-item-path">{item.path}</span>
-                </div>
-                <h2 className="catalog-item-title">{item.title}</h2>
-                <p className="catalog-item-desc">{item.description}</p>
-                <div className="catalog-item-foot">
-                  <span className="catalog-item-read">
-                    Read <ArrowRight size={13} />
-                  </span>
-                  <div className="catalog-item-quick">
-                    {item.skillSlug && (
+      {chapters.length ? (
+        <div className="explore-main">
+            {chapters.map((chapter) => {
+              const startItem = chapter.items.find(
+                (i) => i.path === chapter.startWithPath,
+              );
+              return (
+                <section
+                  key={chapter.id}
+                  id={`explore-${chapter.id}`}
+                  className="explore-chapter"
+                >
+                  <header className="explore-chapter-head">
+                    <div className="explore-chapter-titlegroup">
+                      <span className="explore-chapter-num">
+                        {chapter.number}
+                      </span>
+                      <h2>{chapter.title}</h2>
+                      <span className="explore-chapter-count">
+                        {chapter.items.length}
+                      </span>
+                    </div>
+                    {startItem && (
                       <button
                         type="button"
-                        className="mini-action-btn"
-                        title={`Copy npx skills add for ${item.skillSlug}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onCopyCli(item.skillSlug!);
-                        }}
+                        className="explore-start-pill"
+                        onClick={() => onOpen(startItem)}
                       >
-                        <Terminal size={12} /> CLI
+                        <span>Start with</span>
+                        <code>{chapter.startWithLabel}</code>
+                        <ArrowRight size={12} aria-hidden="true" />
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="mini-action-btn"
-                      title={`Copy Markdown for ${item.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onCopyMarkdown(item);
-                      }}
-                    >
-                      <Copy size={12} /> MD
-                    </button>
+                  </header>
+
+                  <p className="explore-chapter-summary">{chapter.summary}</p>
+
+                  <div className="explore-grid">
+                    {chapter.items.map((item) => {
+                      const handle = item.skillSlug
+                        ? `/${item.skillSlug}`
+                        : item.path.split("/").pop() ?? item.path;
+                      return (
+                        <div
+                          key={item.id}
+                          className="explore-card"
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => onOpen(item)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              onOpen(item);
+                            }
+                          }}
+                        >
+                          <div className="explore-card-top">
+                            <span className="explore-card-handle">
+                              {handle}
+                            </span>
+                            <div className="explore-card-actions">
+                              {item.skillSlug && (
+                                <button
+                                  type="button"
+                                  className="mini-action-btn"
+                                  title={`Copy ${targetAgent} CLI for ${item.skillSlug}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onCopyCli(item.skillSlug!);
+                                  }}
+                                >
+                                  <Terminal size={11} /> CLI
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="mini-action-btn"
+                                title={`Copy Markdown for ${item.title}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onCopyMarkdown(item);
+                                }}
+                              >
+                                <Copy size={11} /> MD
+                              </button>
+                            </div>
+                          </div>
+                          <h3 className="explore-card-title">
+                            <HighlightText text={item.title} query={query} />
+                          </h3>
+                          <p className="explore-card-desc">
+                            <HighlightText
+                              text={item.description}
+                              query={query}
+                            />
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })}
+
+            {showExplainer && (
+              <>
+                <WaterHorizon variant="subtle" />
+                <section
+                  id="explore-how-it-works"
+                  className="explore-explainer"
+                  aria-label="How emiStack works"
+                >
+                <p className="eyebrow">HOW EMISTACK WORKS</p>
+                <h2>What is a skill, and why do layers compound?</h2>
+                <p className="explore-explainer-lead">
+                  Modules are small, sharp Markdown instructions you hand your
+                  coding agent so it works the way a senior engineer would.
+                  Install the skills you want, drop in rules or presets, and
+                  follow a process you actually trust.
+                </p>
+
+                <div className="explainer-trio">
+                  <div className="explainer-col">
+                    <h3>The problem</h3>
+                    <p>
+                      An agent is only as good as the process you give it. Left
+                      to guess, it writes plausible code that skips edge cases
+                      and quietly rots the codebase.
+                    </p>
+                  </div>
+                  <div className="explainer-col">
+                    <h3>The fix</h3>
+                    <p>
+                      Each skill encodes one repeatable habit—grilling a plan,
+                      debugging with evidence, reviewing a diff—while rules and
+                      agents enforce your standards every time.
+                    </p>
+                  </div>
+                  <div className="explainer-col">
+                    <h3>Why it compounds</h3>
+                    <p>
+                      Modules form a chain. Each stage&apos;s output is the next
+                      stage&apos;s input—specs feed issues, issues feed verified
+                      PRs, and retros sharpen the repo for the next session.
+                    </p>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+
+                <div className="explainer-agents-bar">
+                  <div>
+                    <strong>Works in whatever agent you already use</strong>
+                    <span>
+                      Plain Markdown files, not a lock-in platform · codex ·
+                      claude-code · cursor · gemini · {catalog.length} files
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={onOpenInstall}
+                  >
+                    <PackagePlus size={14} />
+                    <span>Open Install builder</span>
+                    <ArrowRight size={13} />
+                  </button>
+                </div>
+              </section>
+              </>
+            )}
+
+            <div className="catalog-source-note">
+              <FileCode2 size={14} aria-hidden="true" />
+              <span>
+                Generated directly from canonical Markdown files in the
+                repository.
+              </span>
+            </div>
         </div>
       ) : (
         <div className="empty-panel">
           <Search size={20} />
-          <h2>No matching items</h2>
+          <h2>No matching modules</h2>
           <p>Try a broader keyword or switch back to All categories.</p>
           <button
             className="btn-secondary"
@@ -1472,13 +2270,6 @@ function CatalogView({
           </button>
         </div>
       )}
-
-      <div className="catalog-source-note">
-        <FileCode2 size={14} aria-hidden="true" />
-        <span>
-          Generated directly from canonical Markdown files in the repository.
-        </span>
-      </div>
     </div>
   );
 }
@@ -1507,6 +2298,19 @@ function ReaderView({
   onCopyCli: (slug: string) => void;
 }) {
   const Icon = categoryIcons[item.category];
+  const stats = useMemo(
+    () => (content ? estimateReadingStats(content) : null),
+    [content],
+  );
+  const { prevItem, nextItem } = useMemo(() => {
+    const siblings = catalog.filter((c) => c.category === item.category);
+    const idx = siblings.findIndex((c) => c.id === item.id);
+    return {
+      prevItem: idx > 0 ? siblings[idx - 1] : null,
+      nextItem: idx >= 0 && idx < siblings.length - 1 ? siblings[idx + 1] : null,
+    };
+  }, [item.category, item.id]);
+
   const relatedPlaybooks = useMemo(
     () =>
       playbooks.filter(
@@ -1544,6 +2348,11 @@ function ReaderView({
         <div className="reader-kicker">
           <Icon size={14} aria-hidden="true" />
           <span>{categoryTitles[item.category].toUpperCase()}</span>
+          {stats && (
+            <span className="reader-meta-stats">
+              ~{stats.minutes} min read · {stats.lines} lines
+            </span>
+          )}
         </div>
         <h1>{item.title}</h1>
         {item.skillSlug && <p className="reader-subtitle">{item.description}</p>}
@@ -1602,6 +2411,26 @@ function ReaderView({
           <MarkdownDocument
             content={content}
             path={item.path}
+            tocActions={
+              <>
+                <button
+                  type="button"
+                  className="toc-action-btn"
+                  onClick={() => onCopyMarkdown(item)}
+                >
+                  <Copy size={12} /> Copy Markdown
+                </button>
+                {item.skillSlug && (
+                  <button
+                    type="button"
+                    className="toc-action-btn"
+                    onClick={() => onCopyCli(item.skillSlug!)}
+                  >
+                    <Terminal size={12} /> Copy {targetAgent} CLI
+                  </button>
+                )}
+              </>
+            }
             onOpen={onOpen}
             onOpenGuide={onOpenGuide}
           />
@@ -1617,20 +2446,58 @@ function ReaderView({
           </div>
         )}
       </div>
+
+      {(prevItem || nextItem) && (
+        <nav
+          className="reader-pager"
+          aria-label={`More in ${categoryTitles[item.category]}`}
+        >
+          {prevItem ? (
+            <button
+              type="button"
+              className="reader-pager-btn"
+              onClick={() => onOpen(prevItem)}
+            >
+              <span className="reader-pager-label">
+                <ArrowLeft size={12} /> Previous
+              </span>
+              <span className="reader-pager-title">{prevItem.title}</span>
+            </button>
+          ) : (
+            <span />
+          )}
+          {nextItem && (
+            <button
+              type="button"
+              className="reader-pager-btn reader-pager-next"
+              onClick={() => onOpen(nextItem)}
+            >
+              <span className="reader-pager-label">
+                Next <ArrowRight size={12} />
+              </span>
+              <span className="reader-pager-title">{nextItem.title}</span>
+            </button>
+          )}
+        </nav>
+      )}
     </div>
   );
 }
 
 function PlaybooksView({
+  targetAgent,
   highlightedId,
   onOpenPath,
   onOpenWorkflows,
   onCopyKickoff,
+  onCopyCli,
 }: {
+  targetAgent: TargetAgent;
   highlightedId: string | null;
   onOpenPath: (path: string) => void;
   onOpenWorkflows: () => void;
   onCopyKickoff: (title: string, prompt: string) => void;
+  onCopyCli: (cmd: string, title: string) => void;
 }) {
   const [filter, setFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<PlaybookCategory | "all">("all");
@@ -1670,22 +2537,33 @@ function PlaybooksView({
     }, 2000);
   }
 
+  function handleCopyCli(id: string, title: string, cmd: string) {
+    onCopyCli(cmd, title);
+    const cliKey = `cli:${id}`;
+    setCopiedId(cliKey);
+    window.setTimeout(() => {
+      setCopiedId((cur) => (cur === cliKey ? null : cur));
+    }, 2000);
+  }
+
   return (
     <div className="page-container">
       <div className="view-header">
         <div className="view-header-top">
           <div>
-            <p className="eyebrow">WORKFLOW PLAYBOOKS</p>
-            <h1>End-to-end recipes.</h1>
+            <p className="eyebrow">Workflows</p>
+            <h1>Playbooks</h1>
             <p className="view-lead">
               Click any step to read its canonical source file, or copy a
-              portable kickoff prompt to start the full loop in one paste.
+              portable kickoff prompt to run the full loop.
             </p>
           </div>
           <button className="btn-secondary" onClick={onOpenWorkflows}>
             <Workflow size={14} /> Workflows guide
           </button>
         </div>
+
+        <WaterHorizon variant="subtle" />
 
         <div className="toolbar-stack">
           <div className="search-input-wrap" role="search">
@@ -1740,7 +2618,10 @@ function PlaybooksView({
 
       {visible.length ? (
         <div className="playbook-stack">
-          {visible.map((pb) => (
+          {visible.map((pb) => {
+            const pbCli = buildPlaybookCli(pb, toolkitRepoSlug, targetAgent);
+            const pbSkillCount = getPlaybookSkillSlugs(pb).length;
+            return (
             <section
               key={pb.id}
               id={`pb-${pb.id}`}
@@ -1754,16 +2635,37 @@ function PlaybooksView({
                   <h2>{pb.title}</h2>
                   <p>{pb.summary}</p>
                 </div>
-                <button
-                  type="button"
-                  className="btn-secondary playbook-copy-btn"
-                  onClick={() => handleCopy(pb.id, pb.title, pb.kickoffPrompt)}
-                >
-                  {copiedId === pb.id ? <Check size={14} /> : <Copy size={14} />}
-                  <span>
-                    {copiedId === pb.id ? "Copied" : "Copy kickoff prompt"}
-                  </span>
-                </button>
+                <div className="playbook-head-actions">
+                  {pbCli && (
+                    <button
+                      type="button"
+                      className="btn-subtle"
+                      title={`Install ${pbSkillCount} skill${pbSkillCount === 1 ? "" : "s"} for ${targetAgent}`}
+                      onClick={() => handleCopyCli(pb.id, pb.title, pbCli)}
+                    >
+                      {copiedId === `cli:${pb.id}` ? (
+                        <Check size={13} />
+                      ) : (
+                        <Terminal size={13} />
+                      )}
+                      <span>
+                        {copiedId === `cli:${pb.id}`
+                          ? "CLI copied"
+                          : `Copy CLI (${pbSkillCount})`}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-secondary playbook-copy-btn"
+                    onClick={() => handleCopy(pb.id, pb.title, pb.kickoffPrompt)}
+                  >
+                    {copiedId === pb.id ? <Check size={14} /> : <Copy size={14} />}
+                    <span>
+                      {copiedId === pb.id ? "Copied" : "Copy kickoff prompt"}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               <div className="playbook-flow" aria-label={`${pb.title} steps`}>
@@ -1804,7 +2706,26 @@ function PlaybooksView({
                 <details className="playbook-details">
                   <summary>Preview kickoff prompt</summary>
                   <div className="playbook-prompt-preview">
-                    <pre>{pb.kickoffPrompt}</pre>
+                    <div className="playbook-prompt-head">
+                      <span>Replace highlighted tokens before pasting</span>
+                      <button
+                        type="button"
+                        className="mini-action-btn"
+                        onClick={() =>
+                          handleCopy(pb.id, pb.title, pb.kickoffPrompt)
+                        }
+                      >
+                        {copiedId === pb.id ? (
+                          <Check size={11} />
+                        ) : (
+                          <Copy size={11} />
+                        )}
+                        <span>{copiedId === pb.id ? "Copied" : "Copy"}</span>
+                      </button>
+                    </div>
+                    <pre>
+                      <PromptWithPlaceholders prompt={pb.kickoffPrompt} />
+                    </pre>
                   </div>
                 </details>
 
@@ -1831,7 +2752,8 @@ function PlaybooksView({
                 </details>
               </div>
             </section>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="empty-panel">
@@ -1877,6 +2799,7 @@ function InstallView({
     skillProfiles[initialProfile] ? initialProfile : "core",
   );
   const [scope, setScope] = useState<"global" | "project">("global");
+  const [installMethod, setInstallMethod] = useState<"cli" | "manual">("cli");
   const [skillFilter, setSkillFilter] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -1898,6 +2821,11 @@ function InstallView({
     );
   }, [allSkills, skillFilter]);
 
+  const domainGroups = useMemo(
+    () => groupSkillsByDomain(visibleSkills),
+    [visibleSkills],
+  );
+
   function toggleSkill(slug: string) {
     setCopied(false);
     setActiveProfile(null);
@@ -1914,10 +2842,28 @@ function InstallView({
 
   const command = useMemo(() => {
     if (!selectedSkills.length) return "# Select at least one skill below";
+    if (installMethod === "manual") {
+      const targetDir =
+        scope === "global"
+          ? targetAgent === "claude-code"
+            ? "~/.claude/skills"
+            : targetAgent === "cursor"
+              ? "~/.cursor/skills"
+              : targetAgent === "gemini"
+                ? "~/.gemini/skills"
+                : "~/.agents/skills"
+          : ".agents/skills";
+      const paths = selectedSkills.map((s) => `emiStack/skills/${s}`).join(" ");
+      return [
+        `git clone --depth 1 ${repository}.git`,
+        `mkdir -p ${targetDir}`,
+        `cp -R ${paths} ${targetDir}/`,
+      ].join("\n");
+    }
     const flags = selectedSkills.map((s) => `-s ${s}`).join(" ");
     const scopeFlag = scope === "global" ? " -g" : "";
     return `npx skills add ${toolkitRepoSlug}${scopeFlag} -a ${targetAgent} ${flags} -y`;
-  }, [selectedSkills, targetAgent, scope]);
+  }, [installMethod, selectedSkills, targetAgent, scope]);
 
   function handleCopy() {
     if (!selectedSkills.length) return;
@@ -1931,11 +2877,11 @@ function InstallView({
       <div className="view-header">
         <div className="view-header-top">
           <div>
-            <p className="eyebrow">SETUP & CLI</p>
-            <h1>Install bundle builder.</h1>
+            <p className="eyebrow">Setup & CLI</p>
+            <h1>Install skills</h1>
             <p className="view-lead">
-              Start from a curated profile or pick individual skills, then paste
-              one command into your terminal.
+              Start from a curated profile or toggle individual skills, then
+              paste one command into your terminal.
             </p>
           </div>
           <span className="metric-counter">
@@ -1944,6 +2890,8 @@ function InstallView({
           </span>
         </div>
       </div>
+
+      <WaterHorizon variant="subtle" />
 
       <section className="install-dock">
         <div className="install-config-grid">
@@ -1985,22 +2933,20 @@ function InstallView({
             <div className="install-group">
               <span className="install-label">Target agent</span>
               <div className="segmented-mini">
-                {(["codex", "claude-code", "cursor", "gemini"] as const).map(
-                  (a) => (
-                    <button
-                      key={a}
-                      type="button"
-                      aria-pressed={targetAgent === a}
-                      className={targetAgent === a ? "seg-active" : ""}
-                      onClick={() => {
-                        setCopied(false);
-                        onTargetAgent(a);
-                      }}
-                    >
-                      {a}
-                    </button>
-                  ),
-                )}
+                {TARGET_AGENTS.map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    aria-pressed={targetAgent === a}
+                    className={targetAgent === a ? "seg-active" : ""}
+                    onClick={() => {
+                      setCopied(false);
+                      onTargetAgent(a);
+                    }}
+                  >
+                    {a}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -2023,11 +2969,38 @@ function InstallView({
                 ))}
               </div>
             </div>
+
+            <div className="install-group">
+              <span className="install-label">Method</span>
+              <div className="segmented-mini">
+                {([
+                  { id: "cli" as const, label: "CLI" },
+                  { id: "manual" as const, label: "Manual" },
+                ]).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-pressed={installMethod === m.id}
+                    className={installMethod === m.id ? "seg-active" : ""}
+                    onClick={() => {
+                      setCopied(false);
+                      setInstallMethod(m.id);
+                    }}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
 
         <div className="install-cmd-bar">
-          <pre className="install-cmd-code">{command}</pre>
+          <pre
+            className={`install-cmd-code ${installMethod === "manual" ? "install-cmd-code-manual" : ""}`}
+          >
+            {command}
+          </pre>
           <button
             type="button"
             className="btn-primary"
@@ -2040,7 +3013,7 @@ function InstallView({
         </div>
 
         <p className="install-non-skills-note">
-          This CLI installs <code>skills/</code> only. Looking for{" "}
+          This installs <code>skills/</code> only. Looking for{" "}
           <button
             type="button"
             onClick={() => onOpenCatalogCategory("rules")}
@@ -2086,26 +3059,43 @@ function InstallView({
         </div>
       </div>
 
-      <div className="bundle-grid">
-        {visibleSkills.map((item) => {
-          const slug = item.skillSlug!;
-          const checked = selectedSkills.includes(slug);
+      <div className="install-domain-sections">
+        {domainGroups.map((group) => {
+          const selectedInGroup = group.items.filter((i) =>
+            selectedSkills.includes(i.skillSlug!),
+          ).length;
           return (
-            <button
-              key={slug}
-              type="button"
-              className={`bundle-card ${checked ? "bundle-card-selected" : ""}`}
-              onClick={() => toggleSkill(slug)}
-              aria-pressed={checked}
-            >
-              <span className="bundle-card-top">
-                <strong>{slug}</strong>
-                <span className="bundle-check" aria-hidden="true">
-                  {checked && <Check size={12} strokeWidth={3} />}
+            <section key={group.id} className="install-domain-group">
+              <div className="install-domain-heading">
+                <h2>{group.label}</h2>
+                <span>
+                  {selectedInGroup}/{group.items.length} selected
                 </span>
-              </span>
-              <span className="bundle-card-desc">{item.description}</span>
-            </button>
+              </div>
+              <div className="bundle-grid">
+                {group.items.map((item) => {
+                  const slug = item.skillSlug!;
+                  const checked = selectedSkills.includes(slug);
+                  return (
+                    <button
+                      key={slug}
+                      type="button"
+                      className={`bundle-card ${checked ? "bundle-card-selected" : ""}`}
+                      onClick={() => toggleSkill(slug)}
+                      aria-pressed={checked}
+                    >
+                      <span className="bundle-card-top">
+                        <strong>{slug}</strong>
+                        <span className="bundle-check" aria-hidden="true">
+                          {checked && <Check size={12} strokeWidth={3} />}
+                        </span>
+                      </span>
+                      <span className="bundle-card-desc">{item.description}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           );
         })}
       </div>

@@ -76,7 +76,8 @@ def check_teaching_policy(path: Path, metadata: str, errors: list[str]) -> None:
 
 def main() -> int:
     errors: list[str] = []
-    readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
+    catalog_docs = [ROOT / "README.md", *sorted((ROOT / "docs" / "readme").glob("*.md"))]
+    catalog_text = "\n".join(path.read_text(encoding="utf-8") for path in catalog_docs)
 
     # 1. Validate skills front matter and naming.
     skills = sorted((ROOT / "skills").glob("*/SKILL.md"))
@@ -108,8 +109,8 @@ def main() -> int:
             check_teaching_policy(path, metadata, errors)
         if re.search(r"^metadata:\s*(?:#.*)?$", metadata, re.M):
             fail(errors, f"{rel} has empty metadata; omit it or provide string key-value fields")
-        if rel not in readme_text:
-            fail(errors, f"Orphan skill not listed in README.md: '{rel}'")
+        if rel not in catalog_text:
+            fail(errors, f"Orphan skill not listed in README catalog: '{rel}'")
 
     # 2. Validate agents structure and catalog presence.
     agents = sorted((ROOT / "agents").glob("*.md"))
@@ -123,21 +124,21 @@ def main() -> int:
             fail(errors, f"{rel} needs an opening description before its sections")
         if not re.search(r"^##\s+(?:Boundaries|Rules|Recovery and gates)\b", text, re.M):
             fail(errors, f"{rel} is missing a Boundaries/Rules section")
-        if rel not in readme_text:
-            fail(errors, f"Orphan agent not listed in README.md: '{rel}'")
+        if rel not in catalog_text:
+            fail(errors, f"Orphan agent not listed in README catalog: '{rel}'")
 
     # 3. Validate rules, templates, and Project Instructions catalog presence & char cap.
     rules = sorted((ROOT / "rules").glob("*.md"))
     for path in rules:
         rel = str(path.relative_to(ROOT))
-        if rel not in readme_text:
-            fail(errors, f"Orphan rule not listed in README.md: '{rel}'")
+        if rel not in catalog_text:
+            fail(errors, f"Orphan rule not listed in README catalog: '{rel}'")
 
     templates = sorted((ROOT / "templates").glob("*.md"))
     for path in templates:
         rel = str(path.relative_to(ROOT))
-        if rel not in readme_text:
-            fail(errors, f"Orphan template not listed in README.md: '{rel}'")
+        if rel not in catalog_text:
+            fail(errors, f"Orphan template not listed in README catalog: '{rel}'")
 
     project_instructions = sorted((ROOT / "project-instructions").glob("*.md"))
     for path in project_instructions:
@@ -148,8 +149,8 @@ def main() -> int:
                 errors,
                 f"{rel} exceeds {PROJECT_INSTRUCTIONS_MAX_CHARS} characters ({len(text)} chars)",
             )
-        if rel not in readme_text:
-            fail(errors, f"Orphan Project Instruction not listed in README.md: '{rel}'")
+        if rel not in catalog_text:
+            fail(errors, f"Orphan Project Instruction not listed in README catalog: '{rel}'")
 
     # 4. Verify GitHub PR template stays synchronized with templates/PULL_REQUEST.md.
     pr_template = ROOT / "templates" / "PULL_REQUEST.md"
