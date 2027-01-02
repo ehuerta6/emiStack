@@ -7,8 +7,10 @@ import {
   Clock,
   Copy,
   FileText,
+  Keyboard,
   Layers3,
   PackagePlus,
+  PanelLeft,
   Route,
   Search,
   Sparkles,
@@ -27,9 +29,18 @@ import {
 import { playbookCategoryLabels, playbooks } from "./playbooks";
 import { splitHighlightMatches, type TargetAgent } from "./portalUtils";
 
+type PaletteGroup =
+  | "Recent"
+  | "Actions"
+  | "Playbooks"
+  | "Skills"
+  | "Modules"
+  | "Guides";
+
 type PaletteResult =
   | {
       kind: "catalog";
+      group: PaletteGroup;
       id: string;
       title: string;
       subtitle: string;
@@ -39,6 +50,7 @@ type PaletteResult =
     }
   | {
       kind: "playbook";
+      group: PaletteGroup;
       id: string;
       title: string;
       subtitle: string;
@@ -48,6 +60,7 @@ type PaletteResult =
     }
   | {
       kind: "guide";
+      group: PaletteGroup;
       id: string;
       title: string;
       subtitle: string;
@@ -56,11 +69,19 @@ type PaletteResult =
     }
   | {
       kind: "action";
+      group: PaletteGroup;
       id: string;
       title: string;
       subtitle: string;
       badge: string;
-      action: "bundle" | "playbooks";
+      action:
+        | "bundle"
+        | "toggle-sidebar"
+        | "shortcuts"
+        | "agent:codex"
+        | "agent:claude-code"
+        | "agent:cursor"
+        | "agent:gemini";
     };
 
 const categoryIcons: Record<CategoryId, typeof Sparkles> = {
@@ -72,7 +93,8 @@ const categoryIcons: Record<CategoryId, typeof Sparkles> = {
 };
 
 function HighlightText({ text, query }: { text: string; query: string }) {
-  const parts = splitHighlightMatches(text, query);
+  const cleanQuery = query.replace(/^[/>]\s*/, "");
+  const parts = splitHighlightMatches(text, cleanQuery);
   return (
     <>
       {parts.map((part, i) =>
@@ -97,6 +119,9 @@ export default function CommandPalette({
   onSelectPlaybook,
   onSelectGuide,
   onNavigateBundle,
+  onSetAgent,
+  onToggleSidebar,
+  onOpenShortcuts,
 }: {
   open: boolean;
   targetAgent: TargetAgent;
@@ -106,6 +131,9 @@ export default function CommandPalette({
   onSelectPlaybook: (playbookId: string) => void;
   onSelectGuide: (path: GuidePath) => void;
   onNavigateBundle: () => void;
+  onSetAgent: (agent: TargetAgent) => void;
+  onToggleSidebar: () => void;
+  onOpenShortcuts: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -116,6 +144,7 @@ export default function CommandPalette({
     const guides: PaletteResult[] = [
       {
         kind: "guide",
+        group: "Guides",
         id: "guide:workflows",
         title: "Workflows Guide",
         subtitle: "Scenario-based entry routes and end-to-end recipes",
@@ -124,6 +153,7 @@ export default function CommandPalette({
       },
       {
         kind: "guide",
+        group: "Guides",
         id: "guide:readme",
         title: "Repository Guide (README.md)",
         subtitle: "Architecture map, precedence rules, and setup overview",
@@ -132,6 +162,7 @@ export default function CommandPalette({
       },
       {
         kind: "guide",
+        group: "Guides",
         id: "guide:agents",
         title: "AGENTS.md",
         subtitle: "Canonical operating rules for agents inside emiStack",
@@ -143,16 +174,51 @@ export default function CommandPalette({
     const quickActions: PaletteResult[] = [
       {
         kind: "action",
+        group: "Actions",
         id: "action:bundle",
-        title: "Open CLI Bundle Builder",
+        title: "Open CLI Install Builder",
         subtitle: "Assemble profiles or skills into one npx skills add command",
         badge: "Install",
         action: "bundle",
       },
+      {
+        kind: "action",
+        group: "Actions",
+        id: "action:sidebar",
+        title: "Toggle Sidebar Collapse",
+        subtitle: "Switch between full navigation and compact icon rail ([)",
+        badge: "View",
+        action: "toggle-sidebar",
+      },
+      {
+        kind: "action",
+        group: "Actions",
+        id: "action:shortcuts",
+        title: "View Keyboard Shortcuts",
+        subtitle: "Open the complete keyboard shortcut cheat sheet (?)",
+        badge: "Help",
+        action: "shortcuts",
+      },
+      ...(
+        ["codex", "claude-code", "cursor", "gemini"] as const
+      ).map((agent) => ({
+        kind: "action" as const,
+        group: "Actions" as const,
+        id: `action:agent:${agent}`,
+        title: `Switch target agent to ${agent}`,
+        subtitle: `Generate npx skills add commands for ${agent}`,
+        badge: targetAgent === agent ? "Active" : "Agent",
+        action: `agent:${agent}` as
+          | "agent:codex"
+          | "agent:claude-code"
+          | "agent:cursor"
+          | "agent:gemini",
+      })),
     ];
 
     const pbEntries: PaletteResult[] = playbooks.map((pb) => ({
       kind: "playbook",
+      group: "Playbooks",
       id: `playbook:${pb.id}`,
       title: pb.title,
       subtitle: `${playbookCategoryLabels[pb.category]} · ${pb.signal}`,
@@ -163,6 +229,7 @@ export default function CommandPalette({
 
     const catalogEntries: PaletteResult[] = catalog.map((item) => ({
       kind: "catalog",
+      group: item.category === "skills" ? "Skills" : "Modules",
       id: `catalog:${item.id}`,
       title: item.title,
       subtitle: item.description,
@@ -171,10 +238,11 @@ export default function CommandPalette({
     }));
 
     return [...quickActions, ...pbEntries, ...catalogEntries, ...guides];
-  }, []);
+  }, [targetAgent]);
 
   const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const raw = query.trim();
+    const q = raw.toLowerCase();
     if (!q) {
       const recentSet = new Set(recentPaths);
       const recentEntries: PaletteResult[] = recentPaths
@@ -182,6 +250,7 @@ export default function CommandPalette({
         .filter((item): item is CatalogItem => Boolean(item))
         .map((item) => ({
           kind: "catalog" as const,
+          group: "Recent" as const,
           id: `recent:${item.id}`,
           title: item.title,
           subtitle: item.path,
@@ -197,10 +266,10 @@ export default function CommandPalette({
         "multi-agent-debate-council",
       ];
       const starterSkillSlugs = [
+        "grill-me",
         "github-flow",
         "implement-issue",
         "debug-with-evidence",
-        "grill-me",
         "review-pr",
       ];
       const starterPlaybooks = starterPlaybookIds
@@ -220,12 +289,38 @@ export default function CommandPalette({
         .filter((e): e is PaletteResult => Boolean(e));
       return [
         ...recentEntries,
-        ...allEntries.filter((e) => e.kind === "action"),
+        ...allEntries.filter((e) => e.id === "action:bundle" || e.id === "action:shortcuts"),
         ...starterPlaybooks,
         ...starterSkills,
         ...allEntries.filter((e) => e.kind === "guide"),
       ];
     }
+
+    // Prefix modes: "/" filters skills only, ">" filters quick actions
+    if (raw.startsWith("/")) {
+      const sub = q.slice(1).trim();
+      return allEntries
+        .filter((e) => e.kind === "catalog" && e.item.category === "skills")
+        .filter((e) =>
+          !sub
+            ? true
+            : `${e.title} ${e.subtitle} ${e.kind === "catalog" ? e.item.path : ""}`
+                .toLowerCase()
+                .includes(sub),
+        )
+        .slice(0, 16);
+    }
+
+    if (raw.startsWith(">")) {
+      const sub = q.slice(1).trim();
+      return allEntries
+        .filter((e) => e.kind === "action")
+        .filter((e) =>
+          !sub ? true : `${e.title} ${e.subtitle}`.toLowerCase().includes(sub),
+        )
+        .slice(0, 16);
+    }
+
     return allEntries
       .filter((entry) => {
         const haystack =
@@ -257,7 +352,9 @@ export default function CommandPalette({
         onClose();
       } else if (event.key === "ArrowDown") {
         event.preventDefault();
-        setActiveIndex((prev) => (results.length ? (prev + 1) % results.length : 0));
+        setActiveIndex((prev) =>
+          results.length ? (prev + 1) % results.length : 0,
+        );
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
         setActiveIndex((prev) =>
@@ -281,6 +378,12 @@ export default function CommandPalette({
       onSelectGuide(entry.guidePath);
     } else if (entry.action === "bundle") {
       onNavigateBundle();
+    } else if (entry.action === "toggle-sidebar") {
+      onToggleSidebar();
+    } else if (entry.action === "shortcuts") {
+      onOpenShortcuts();
+    } else if (entry.action.startsWith("agent:")) {
+      onSetAgent(entry.action.replace("agent:", "") as TargetAgent);
     }
     onClose();
   }
@@ -305,11 +408,7 @@ export default function CommandPalette({
   if (!open) return null;
 
   return (
-    <div
-      className="palette-backdrop"
-      role="presentation"
-      onClick={onClose}
-    >
+    <div className="palette-backdrop" role="presentation" onClick={onClose}>
       <div
         className="palette-dialog"
         role="dialog"
@@ -323,7 +422,7 @@ export default function CommandPalette({
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to any skill, agent, rule, playbook, or guide…"
+            placeholder="Search modules, / for skills, > for actions…"
             aria-label="Search emiStack"
           />
           {query && (
@@ -347,6 +446,8 @@ export default function CommandPalette({
         <div className="palette-results" role="listbox" aria-label="Search results">
           {results.length ? (
             results.map((entry, idx) => {
+              const showGroupHeader =
+                idx === 0 || results[idx - 1].group !== entry.group;
               const isSelected = idx === activeIndex;
               const Icon =
                 entry.kind === "catalog"
@@ -361,7 +462,13 @@ export default function CommandPalette({
                         : entry.guidePath === "AGENTS.md"
                           ? Terminal
                           : FileText
-                      : PackagePlus;
+                      : entry.action === "toggle-sidebar"
+                        ? PanelLeft
+                        : entry.action === "shortcuts"
+                          ? Keyboard
+                          : entry.action.startsWith("agent:")
+                            ? Terminal
+                            : PackagePlus;
 
               const copyPayload =
                 entry.kind === "catalog" && entry.item.skillSlug
@@ -374,47 +481,55 @@ export default function CommandPalette({
                 entry.kind === "playbook" ? "Copy prompt" : "Copy CLI";
 
               return (
-                <div
-                  key={entry.id}
-                  role="option"
-                  aria-selected={isSelected}
-                  className={`palette-item ${isSelected ? "palette-item-active" : ""}`}
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={() => activate(entry)}
-                >
-                  <span className="palette-item-icon">
-                    <Icon size={15} aria-hidden="true" />
-                  </span>
-                  <span className="palette-item-copy">
-                    <strong>
-                      <HighlightText text={entry.title} query={query} />
-                    </strong>
-                    <span>
-                      <HighlightText text={entry.subtitle} query={query} />
+                <div key={entry.id}>
+                  {showGroupHeader && (
+                    <div className="palette-group-label">{entry.group}</div>
+                  )}
+                  <div
+                    role="option"
+                    aria-selected={isSelected}
+                    className={`palette-item ${isSelected ? "palette-item-active" : ""}`}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => activate(entry)}
+                  >
+                    <span className="palette-item-icon">
+                      <Icon size={15} aria-hidden="true" />
                     </span>
-                  </span>
-                  <span className="palette-item-meta">
-                    {copyPayload && (
-                      <button
-                        type="button"
-                        className="palette-quick-copy"
-                        onClick={(e) => quickCopy(e, entry.id, copyPayload)}
-                        title={copyLabel}
-                      >
-                        {copiedId === entry.id ? (
-                          <>
-                            <Check size={12} /> Copied
-                          </>
-                        ) : (
-                          <>
-                            <Copy size={12} /> {copyLabel}
-                          </>
-                        )}
-                      </button>
-                    )}
-                    <span className="palette-badge">{entry.badge}</span>
-                    <ArrowRight size={13} className="palette-arrow" aria-hidden="true" />
-                  </span>
+                    <span className="palette-item-copy">
+                      <strong>
+                        <HighlightText text={entry.title} query={query} />
+                      </strong>
+                      <span>
+                        <HighlightText text={entry.subtitle} query={query} />
+                      </span>
+                    </span>
+                    <span className="palette-item-meta">
+                      {copyPayload && (
+                        <button
+                          type="button"
+                          className="palette-quick-copy"
+                          onClick={(e) => quickCopy(e, entry.id, copyPayload)}
+                          title={copyLabel}
+                        >
+                          {copiedId === entry.id ? (
+                            <>
+                              <Check size={12} /> Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={12} /> {copyLabel}
+                            </>
+                          )}
+                        </button>
+                      )}
+                      <span className="palette-badge">{entry.badge}</span>
+                      <ArrowRight
+                        size={13}
+                        className="palette-arrow"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </div>
                 </div>
               );
             })
@@ -427,16 +542,16 @@ export default function CommandPalette({
 
         <div className="palette-footer">
           <span>
-            <kbd>↑</kbd> <kbd>↓</kbd> navigate
+            <kbd>/</kbd> skills
           </span>
           <span>
-            <kbd>↵</kbd> open
+            <kbd>&gt;</kbd> actions
           </span>
           <span>
-            <kbd>g</kbd> + <kbd>o</kbd>/<kbd>c</kbd>/<kbd>p</kbd>/<kbd>i</kbd> jump
+            <kbd>g</kbd> + <kbd>o</kbd>/<kbd>e</kbd>/<kbd>p</kbd>/<kbd>i</kbd> jump
           </span>
           <span>
-            <kbd>esc</kbd> close
+            <kbd>?</kbd> shortcuts
           </span>
         </div>
       </div>

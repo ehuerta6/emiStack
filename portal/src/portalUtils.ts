@@ -564,3 +564,191 @@ export function buildExploreChapters(items: CatalogItem[]): ExploreChapter[] {
 
   return chapters;
 }
+
+export type FlowSpineStep = {
+  num: string;
+  slug: string;
+  label: string;
+  path: string;
+  produces: string;
+};
+
+export const MAIN_FLOW_SPINE: readonly FlowSpineStep[] = [
+  {
+    num: "01",
+    slug: "grill-me",
+    label: "Grill",
+    path: "skills/grill-me/SKILL.md",
+    produces: "Explicit decision tree with ambiguities resolved",
+  },
+  {
+    num: "02",
+    slug: "to-spec",
+    label: "Spec",
+    path: "skills/to-spec/SKILL.md",
+    produces: "Durable implementation spec without reopening settled choices",
+  },
+  {
+    num: "03",
+    slug: "to-issues",
+    label: "Issues",
+    path: "skills/to-issues/SKILL.md",
+    produces: "Focused, dependency-ordered GitHub Issues",
+  },
+  {
+    num: "04",
+    slug: "implement-issue",
+    label: "Implement",
+    path: "skills/implement-issue/SKILL.md",
+    produces: "Minimal complete diff scoped to one approved issue",
+  },
+  {
+    num: "05",
+    slug: "verify-change",
+    label: "Verify",
+    path: "skills/verify-change/SKILL.md",
+    produces: "Concrete check output and real behavior evidence",
+  },
+  {
+    num: "06",
+    slug: "review-pr",
+    label: "Review",
+    path: "skills/review-pr/SKILL.md",
+    produces: "Independent diff audit against requirements and guardrails",
+  },
+  {
+    num: "07",
+    slug: "retro",
+    label: "Retro",
+    path: "skills/retro/SKILL.md",
+    produces: "Repo & workflow improvements fed back into the next loop",
+  },
+];
+
+export function getRelatedFlowItems(
+  item: CatalogItem,
+  allItems: CatalogItem[],
+): CatalogItem[] {
+  const byPath = new Map(allItems.map((i) => [i.path, i]));
+  const spineIdx = MAIN_FLOW_SPINE.findIndex((s) => s.path === item.path);
+  if (spineIdx >= 0) {
+    const nextSteps = MAIN_FLOW_SPINE.slice(spineIdx + 1, spineIdx + 4);
+    const resolved = nextSteps
+      .map((s) => byPath.get(s.path))
+      .filter((x): x is CatalogItem => Boolean(x));
+    if (resolved.length) return resolved;
+  }
+  const chapters = buildExploreChapters(allItems);
+  const ch = chapters.find((c) => c.items.some((i) => i.path === item.path));
+  if (!ch) return [];
+  const idx = ch.items.findIndex((i) => i.path === item.path);
+  return ch.items
+    .filter((_, i) => i !== idx)
+    .slice(Math.max(0, idx - 1), Math.max(0, idx - 1) + 3);
+}
+
+export function extractUniquePlaceholders(prompt: string): string[] {
+  const matches =
+    prompt.match(/<[A-Za-z0-9_.\s/-]{2,40}>|\[[A-Za-z0-9_.\s/-]{2,40}\]/g) ?? [];
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const m of matches) {
+    if (!seen.has(m)) {
+      seen.add(m);
+      unique.push(m);
+    }
+  }
+  return unique;
+}
+
+export function applyPromptVariables(
+  prompt: string,
+  values: Record<string, string>,
+): string {
+  let result = prompt;
+  for (const [token, val] of Object.entries(values)) {
+    const trimmed = val.trim();
+    if (!trimmed) continue;
+    result = result.split(token).join(trimmed);
+  }
+  return result;
+}
+
+export function pulseWater(strength = 1): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent("emistack:water-pulse", { detail: { strength } }),
+  );
+}
+
+const CART_STORAGE_KEY = "emistack:cart";
+const SIDEBAR_STORAGE_KEY = "emistack:sidebar-collapsed";
+
+export function loadCartSkills(fallback: string[]): string[] {
+  try {
+    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((x): x is string => typeof x === "string");
+    }
+  } catch {
+    /* ignore */
+  }
+  return fallback;
+}
+
+export function saveCartSkills(skills: string[]): void {
+  try {
+    window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(skills));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveSidebarCollapsed(collapsed: boolean): void {
+  try {
+    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+}
+
+export function resolveInternalDocLink(
+  linkedPath: string,
+): PortalRoute | null {
+  const clean = linkedPath.replace(/^\/+/, "");
+  if (clean === "setup/README.md" || clean === "docs/readme/client-setup.md") {
+    return { section: "install" };
+  }
+  if (
+    clean === "docs/readme/catalog.md" ||
+    clean === "docs/readme/choosing-configuration.md"
+  ) {
+    return { section: "catalog", category: "all" };
+  }
+  if (clean === "docs/readme/skills.md") {
+    return { section: "catalog", category: "skills" };
+  }
+  if (clean === "docs/readme/agents.md") {
+    return { section: "catalog", category: "agents" };
+  }
+  if (clean === "docs/readme/rules.md") {
+    return { section: "catalog", category: "rules" };
+  }
+  if (clean === "docs/readme/templates.md") {
+    return { section: "catalog", category: "templates" };
+  }
+  if (clean === "docs/readme/project-instructions.md") {
+    return { section: "catalog", category: "project-instructions" };
+  }
+  return null;
+}

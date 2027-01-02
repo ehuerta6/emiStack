@@ -385,9 +385,23 @@ export default function WaterHorizon({
     });
     intersectionObserver.observe(canvas);
 
+    function onWaterPulse(event: Event) {
+      if (reduced.matches || !visible || document.hidden) return;
+      if (variant === "subtle") return;
+      const w = canvas!.clientWidth;
+      const h = canvas!.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      const custom = event as CustomEvent<{ strength?: number }>;
+      const mult = custom.detail?.strength ?? 1;
+      const x = w * (0.28 + Math.random() * 0.44);
+      const y = h * 0.5;
+      disturbAt(x, y, (isHero ? -1.55 : -1.25) * mult, isMini ? 1.5 : 1.9);
+    }
+
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointerleave", onPointerLeave);
+    window.addEventListener("emistack:water-pulse", onWaterPulse);
     reduced.addEventListener("change", schedule);
     document.addEventListener("visibilitychange", schedule);
 
@@ -420,6 +434,7 @@ export default function WaterHorizon({
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointerleave", onPointerLeave);
+      window.removeEventListener("emistack:water-pulse", onWaterPulse);
       reduced.removeEventListener("change", schedule);
       document.removeEventListener("visibilitychange", schedule);
     };
